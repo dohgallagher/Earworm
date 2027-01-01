@@ -56,11 +56,13 @@ function merge(base, l, r) {
 
 // ---- the save on this device ----
 // S.sync holds the code, this device's id, the base, and any write whose answer hasn't arrived. It stays on the device.
-const state = () => { const { sync, ...rest } = S; return clone(rest); };
+// S.left is what a device that stopped sharing needs to rejoin the same copy without counting anything twice.
+const state = () => { const { sync, left, ...rest } = S; return clone(rest); };
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 function replace(next) { Object.keys(S).forEach(k => delete S[k]); Object.assign(S, next); }
 // The shared copy is now `shared`, and already includes this device up to `upTo`. Keep anything done here since.
 function adopt(upTo, shared) {
+  if (!S.sync) return;   // another tab has just stopped sharing
   const before = state(), next = merge(upTo, before, shared), sync = { ...S.sync, base: shared, pend: [] };
   if (!same(before, next)) { replace({ ...next, sync }); if (typeof planBonus === 'function') planBonus(); repaint(); }
   else S.sync = sync;
@@ -162,10 +164,11 @@ const tell = t => { status = t; if ($('syOut')) $('syOut').textContent = t; };
 const ENTER = (lead, main) => `<form id="syForm"><label for="syIn">${lead}</label><span><input id="syIn" autocomplete="off" autocapitalize="characters" spellcheck="false"><button${main ? ' class="big"' : ''}>Connect</button></span></form>`;
 function showSync() {
   const on = S.sync;
+  const stop = `<details class="syReset"><summary>Stop sharing on this device</summary><p>This device forgets the code but keeps its own copy of everything. New practice here won’t reach the other devices, and theirs won’t reach this one. Nothing changes for them. You need the code to connect again, so check you have a copy.</p><button id="syStop">Stop sharing</button></details>`;
   $('sync').innerHTML = `<h1>Share between devices</h1>` + (on
     ? `<p class="lead">On the other device, open this page and enter this code. You only do it once.</p><p class="card syCode" id="syCode"></p><p class="soft">Keep a copy of the code somewhere safe. It is private, and it can bring everything back if a device is lost.</p><div class="row"><button id="syNow">Share now</button></div>${on.shared ? '' : `<details><summary>The other device already has a code</summary>${ENTER('Enter that code here')}</details>`}`
     : `<p class="lead">Keep the same stars, cage and practice on two devices. Nobody needs an account.</p><div class="row"><button class="big" id="syMake">Make a code</button></div>${ENTER('Already have a code from the other device?')}`) + '<p id="syOut" role="status"></p>'
-    + `<details class="syReset"><summary>Start again from nothing</summary><p>This clears every star, the cage, all practice and the settings, ${on ? 'on every device that shares this code' : 'on this device'}. It can’t be undone.</p><form id="rsForm"><label for="rsIn">Type RESET to confirm</label><span><input id="rsIn" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="rsGo" disabled>Clear everything</button></span></form></details>`;
+    + (on ? stop : '') + `<details class="syReset"><summary>Start again from nothing</summary><p>This clears every star, the cage, all practice and the settings, ${on ? 'on every device that shares this code' : 'on this device'}. It can’t be undone.${on ? ' To clear only this device, stop sharing first.' : ''}</p><form id="rsForm"><label for="rsIn">Type RESET to confirm</label><span><input id="rsIn" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="rsGo" disabled>Clear everything</button></span></form></details>`;
   if (on) $('syCode').textContent = pretty(on.code);
   $('syOut').textContent = on ? status : '';
 }
@@ -175,17 +178,33 @@ function reset() {
   replace({ opts: {}, days: {}, gen: Math.max(Date.now(), (S.gen || 0) + 1), at: Date.now(), ...(sync && { sync }) }); store();
   location.hash = ''; location.reload();
 }
+function stopSharing() {
+  if (busy) { tell('Just finishing…'); setTimeout(stopSharing, 300); return; }
+  if (!S.sync) return;
+  clearTimeout(timer); again = false;
+  const { code, ...rest } = S.sync; busy = true;
+  keysFor(code).then(({ id }) => {
+    S.left = { ...rest, id }; delete S.sync; busy = false; store(); status = '';
+    if (view !== 'sync') return;
+    showSync(); tell('This device has stopped sharing. It still has its own copy. To clear that, use “Start again from nothing” below.');
+  }, () => { busy = false; tell(SAY.odd); });
+}
 async function start(code, joining) {
   if (busy) return;
   busy = true; tell(joining ? 'Connecting…' : 'Making a code…'); let bad = '';
   try {
-    if (joining && !await pull(code)) bad = 'No shared copy has that code. Check each letter and number.';
+    const got = joining && await pull(code), back = S.left && S.left.id === (await keysFor(code)).id;
+    if (joining && !got) bad = 'No shared copy has that code. Check each letter and number.';
     else if (!joining) {   // the code is shown only once the copy is really there
       const dev = hex(bytes(8)), mine = state();
       if (!await push(code, { state: mine, last: { [dev]: 'start' } })) throw fail('odd');
       S.sync = { code, dev, base: mine, pend: [] };
-    } else S.sync = { code, dev: hex(bytes(8)), base: null, pend: [] };
-    if (!bad) store();
+    } else if (back) { const { id, ...rest } = S.left; S.sync = { ...rest, code }; }
+    else {   // this device's own resets don't count against the copy it is joining
+      S.sync = { code, dev: hex(bytes(8)), base: null, pend: [] };
+      if (got.state.gen) S.gen = got.state.gen; else delete S.gen;
+    }
+    if (!bad) { delete S.left; store(); }
   } catch (e) { bad = e.why === 'offline' ? 'This needs the internet. Check the connection and try again.' : SAY[e.why] || SAY.odd; }
   busy = false; again = false;
   if (bad) return tell(bad);
@@ -195,7 +214,7 @@ async function start(code, joining) {
 if (!CLOUD || !window.isSecureContext) return { syncSoon, showSync: () => { $('sync').innerHTML = '<h1>Share between devices</h1><p class="lead">Sharing isn’t switched on.</p>'; } };
 const here = id => document.getElementById(id);   // this runs before app.js has defined $
 here('syncLink').hidden = false;
-here('sync').addEventListener('click', e => { if (e.target.id === 'syMake') start(newCode()); if (e.target.id === 'syNow') sync(); });
+here('sync').addEventListener('click', e => { if (e.target.id === 'syMake') start(newCode()); if (e.target.id === 'syNow') sync(); if (e.target.id === 'syStop') stopSharing(); });
 const sure = () => clean($('rsIn').value) === 'RESET';
 here('sync').addEventListener('input', e => { if (e.target.id === 'rsIn') $('rsGo').disabled = !sure(); });
 here('sync').addEventListener('submit', e => {
