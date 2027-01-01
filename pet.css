@@ -35,3 +35,5 @@ details{margin-top:20px}summary{cursor:pointer;min-height:44px;display:list-item
 @media(max-width:520px){header .logo{flex:1 1 auto}header nav{order:3}}
 @media(min-width:521px){header nav{margin-left:auto}#starBtn{order:3}}
 @media(prefers-reduced-motion:reduce){.float,.bulb{animation:none}}
+/* The address ends in #section, so browsers scroll to it on opening: leave room for the header */
+section{scroll-margin-top:240px}

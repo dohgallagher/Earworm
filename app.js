@@ -284,7 +284,6 @@ showOpts('sh', () => { newShape(); if (Q.kind === 'ear') hearShape(); });
 showOpts('pl', k => { stopRun(); if (k !== 'bpm' && k !== 'van') newPlay(); });
 paintStars();
 go(location.hash.slice(1));
-addEventListener('load', () => scrollTo(0, 0));   // the browser jumps to the #section otherwise, hiding the header
 let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; if (!run) VIEWS[view][0](); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopRun(); });
