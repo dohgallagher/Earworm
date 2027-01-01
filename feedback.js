@@ -36,15 +36,16 @@ function judgeTaps(bars, metre, taps, beat) {
   const used = new Set(hit), extra = taps.map(t => t / beat).filter((t, i) => !used.has(i));
   const rows = bars.slice(0, -1).map((durs, i) => {
     const all = notes.filter(x => x.bar === i), next = notes.find(x => x.bar === i + 1), got = all.filter(x => x.tap != null), one = all[0].tap;
+    const first = all[0].t;   // above 0 when the bar begins with a held note or is an upbeat: beat one is worked out from the first tap
     if (!got.length) return { durs, blocks: [], missed: all.map(x => x.t), extra: [], off: null };
-    const zero = one != null ? one : got[0].tap - got[0].t, stop = next.tap;
+    const zero = one != null ? one - first : got[0].tap - got[0].t, stop = next.tap == null ? null : next.tap - next.t;
     const marks = [...got, ...(stop != null ? [{ t: m.n, tap: stop }] : [])];
     const blocks = marks.slice(0, -1).map((x, k) => {
       const y = marks[k + 1], held = y.tap - x.tap, due = y.t - x.t;
       return { from: x.tap - zero, held, due, off: held - due, d: Math.abs(due * m.beat - x.d) < .01 ? x.d : 0 };
     });
     return { durs, blocks, missed: all.filter(x => x.tap == null).map(x => x.t), extra: extra.filter(t => t > zero && t < (stop != null ? stop : zero + m.n)).map(t => t - zero),
-      last: stop == null ? got[got.length - 1].tap - zero : null, off: one == null || stop == null ? null : stop - one - m.n };
+      last: stop == null ? got[got.length - 1].tap - zero : null, off: one == null || stop == null ? null : stop - zero - m.n };
   });
   const bad = rows.map((r, i) => r.off == null || Math.abs(r.off) >= EVEN ? i : -1).filter(i => i >= 0), hits = hit.filter(j => j >= 0).length;
   const slips = notes.length - hits + extra.length;
@@ -63,21 +64,23 @@ function culprit(row, metre) {
   const b = row.blocks.filter(x => x.d && x.off * row.off > 0 && Math.abs(x.off) >= EVEN).sort((a, z) => Math.abs(z.off) - Math.abs(a.off))[0];
   return b ? `Most of it was on the ${NAMES[b.d]}, which lasted about ${amount(b.held, metre)} instead of ${amount(b.due, metre)}.` : '';
 }
-function tapPicture(j, metre) {
+// notes: the written bars, to show held notes. name: what to call each bar
+function tapPicture(j, metre, notes, name) {
   const m = METRES[metre], n = m.n, k = per(metre);
   const full = Math.min(n * 2, Math.max(n, ...j.rows.map(r => Math.max(0, ...r.blocks.map(b => b.from + b.held))))) * 1.04, x = v => Math.min(100, Math.max(0, v / full * 100)).toFixed(2);
   const grid = Array.from({ length: n * k }, (_, i) => `<i class="g" style="left:${x(i / k)}%"></i>`).join('') + `<i class="g end" style="left:${x(n)}%"></i>`;
   const counts = Array.from({ length: n * k }, (_, i) => `<b style="left:${x(i / k)}%">${i + 1}</b>`).join('');
   const rows = j.rows.map((r, i) => {
     let t = 0;
-    const written = r.durs.map(d => { const h = `<i class="w${d < 0 ? ' rest' : ''}" style="left:${x(t / m.beat)}%;width:${x(Math.abs(d) / m.beat)}%"></i>`; t += Math.abs(d); return h; }).join('');
+    const held = k => notes[i][k] && notes[i][k].tie;
+    const written = r.durs.map((d, k) => { const h = `<i class="w${held(k) ? ' held' : d < 0 ? ' rest' : ''}" style="left:${x(t / m.beat)}%;width:${x(Math.abs(d) / m.beat)}%"></i>`; t += Math.abs(d); return h; }).join('');
     const mine = r.blocks.map(b => { const c = Math.abs(b.off) < EVEN ? '' : b.off < 0 ? ' short' : ' long', a = Math.max(0, b.from);
       return a >= full ? '' : `<i class="m${c}" style="left:${x(a)}%;width:${x(Math.min(full, b.from + b.held) - a)}%">${c ? (b.off < 0 ? '−' : '+') : ''}</i>`; }).join('');
     const dots = (r.last != null ? `<i class="m open" style="left:${x(r.last)}%"></i>` : '') + r.extra.map(t => `<i class="x" style="left:${x(t)}%"></i>`).join('') + r.missed.map(t => `<i class="o" style="left:${x(t)}%"></i>`).join('');
-    return `<li><p><b>Bar ${i + 1}</b> ${verdict(r.off, metre)}</p><div class="roll" aria-hidden="true">${grid}${written}${mine}${dots}</div></li>`;
+    return `<li><p><b>${name(i)}</b> ${verdict(r.off, metre)}</p><div class="roll" aria-hidden="true">${grid}${written}${mine}${dots}</div></li>`;
   }).join('');
   const has = f => j.rows.some(f), key = (c, t) => `<span><i class="${c}"></i>${t}</span>`, any = f => has(r => r.blocks.some(f));
-  return `<div class="rolls"><div class="counts" aria-hidden="true">${counts}</div><ol>${rows}</ol><div class="key">${key('w', 'Written')}${key('m', 'Yours')}${any(b => b.off <= -EVEN) ? key('m short', '− cut short') : ''}${any(b => b.off >= EVEN) ? key('m long', '+ held longer') : ''}${has(r => r.missed.length) ? key('o', 'No tap') : ''}${has(r => r.extra.length) ? key('x', 'Extra tap') : ''}</div></div>`;
+  return `<div class="rolls"><div class="counts" aria-hidden="true">${counts}</div><ol>${rows}</ol><div class="key">${key('w', 'Written')}${notes.flat().some(x => x.tie) ? key('w held', 'Held on, no new tap') : ''}${key('m', 'Yours')}${any(b => b.off <= -EVEN) ? key('m short', '− cut short') : ''}${any(b => b.off >= EVEN) ? key('m long', '+ held longer') : ''}${has(r => r.missed.length) ? key('o', 'No tap') : ''}${has(r => r.extra.length) ? key('x', 'Extra tap') : ''}</div></div>`;
 }
 // The player's own taps over a steady click, started together so that any delay drops out
 function hearTaps(bars, metre, bpm, taps) {
@@ -90,15 +93,16 @@ function hearTaps(bars, metre, bpm, taps) {
 // ---- find the barlines ----
 const sum = a => a.reduce((t, d) => t + Math.abs(d), 0);
 // cuts: the note numbers that start a new bar. Returns each bar's first note, end and length in counts
-function segments(flat, cuts, metre) {
+// up: the length of an upbeat, which is all the first bar needs
+function segments(flat, cuts, metre, up) {
   const c = [0, ...[...cuts].sort((a, b) => a - b), flat.length], unit = unitOf(metre);
-  return c.slice(0, -1).map((a, i) => ({ a, z: c[i + 1], size: sum(flat.slice(a, c[i + 1])) / unit }));
+  return c.slice(0, -1).map((a, i) => ({ a, z: c[i + 1], size: sum(flat.slice(a, c[i + 1])) / unit, need: up && !i ? up / unit : barSize(metre) }));
 }
 const barSize = metre => METRES[metre].bar / unitOf(metre);
 const total = (q, metre) => { const w = Math.floor(q), u = unitName(metre); return (w || (q ? '' : '0')) + ({ .25: '¼', .5: '½', .75: '¾' }[q - w] || '') + ' ' + u + (q > 1 ? 's' : ''); };
 // The counts that fall on each note, such as "2 3" on a minim or "&" on an off-beat quaver
-function counts(bar, metre) {
-  const unit = unitOf(metre); let at = 0;
+function counts(bar, metre, from = 0) {
+  const unit = unitOf(metre); let at = from;
   return bar.map(d => {
     const a = at / unit, z = (at += Math.abs(d)) / unit, s = a % 1 === .5 ? ['&'] : a % 1 ? ['·'] : [];
     for (let i = Math.ceil(a); i < z; i++) s.push(i + 1);
@@ -110,7 +114,7 @@ function markBars(el, spots, segs, metre, labels, says) {
   el.querySelectorAll('.bk,.ct').forEach(x => x.remove());
   const add = (c, x, y, w, t) => { const d = document.createElement('div'); d.className = c; d.style.cssText = `left:${x}px;top:${y}px;${w ? `width:${w}px` : ''}`; d.textContent = t; el.append(d); };
   segs.forEach((s, i) => {
-    const ok = s.size === barSize(metre);
+    const ok = s.size === s.need;
     const parts = [];   // one for each line of music the bar runs over
     for (let a = s.a; a < s.z;) {
       let z = a; while (z + 1 < s.z && spots[z + 1].row === spots[a].row) z++;

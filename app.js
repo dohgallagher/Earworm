@@ -54,31 +54,50 @@ function startRun({ metre, bars, bpm, pulse, beatsId, onbar, onend, onstop }) {
   })();
   return me;
 }
-function hearRhythm(bars, metre, bpm) {
+function hearRhythm(notes, metre, bpm, up) {
   stopRun(); audio(); hush();
   const m = METRES[metre], tick = 60 / bpm / m.beat; let t = AC.currentTime + .15;
-  for (let i = 0; i < bars.length * m.n; i++) click(t + i * m.beat * tick, i % m.n === 0);
-  bars.flat().forEach(d => { if (d > 0) piano(67, t, d * tick * .8); t += Math.abs(d) * tick; });
+  for (let i = 0; i < notes.length * m.n; i++) click(t + i * m.beat * tick, i % m.n === 0);
+  if (up) t += (m.bar - up) * tick;
+  const all = notes.flat();
+  all.forEach((x, i) => {
+    let d = x.d; for (let j = i + 1; all[j] && all[j].tie; j++) d += all[j].d;
+    if (!x.rest && !x.tie) piano(67, t, d * tick * .8);
+    t += x.d * tick;
+  });
 }
 function hearStaves(ph, bpm) {
   stopRun(); audio(); hush();
-  playStaves(ph, AC.currentTime + .15, 60 / bpm / METRES[ph.metre].beat);
+  const tick = 60 / bpm / METRES[ph.metre].beat;
+  playStaves(ph, AC.currentTime + .15 - (ph.upbeat ? METRES[ph.metre].bar - ph.upbeat : 0) * tick, tick);
 }
 function playStaves(ph, t0, tick) {
-  ph.staves.forEach((s, k) => { let t = t0; s.bars.flat().forEach(x => { if (!x.rest) noteMidis(x, ph.key).forEach(p => piano(p, t, x.d * tick * .9, k ? .11 : .2)); t += x.d * tick; }); });
+  ph.staves.forEach((s, k) => {
+    let t = t0 + (ph.upbeat ? METRES[ph.metre].bar - ph.upbeat : 0) * tick; const all = s.bars.flat();
+    all.forEach((x, i) => {
+      let d = x.d; for (let j = i + 1; all[j] && all[j].tie; j++) d += all[j].d;
+      if (!x.rest && !x.tie) noteMidis(x, ph.key).forEach(p => piano(p, t, d * tick * .9, k ? .11 : .2));
+      t += x.d * tick;
+    });
+  });
 }
 
 // ---- tap the rhythm ----
 let T = null;
 function newTap() { stopRun(); const want = nextSpec('tap') || {}, metre = metreOf('tap');
-  T = { metre, bars: makeRhythm(metre, opt('tap', 'level')) };
+  // notes and up are what is written; bars is the same thing in time, for judging
+  T = { metre, ...rhythmNotes(metre, opt('tap', 'level'), want) };
   if (want.tune) {      // no piano today: a tune to read, one hand, tapping its rhythm
     const { hands } = want.tune, ph = makePhrase({ ...want.tune, hands: hands === 'both' ? 'right' : hands, bars: 4 });
-    T.ph = { ...ph, labels: null }; T.bars = ph.staves[0].bars.map(b => b.map(x => x.rest ? -x.d : x.d));
+    T.ph = { ...ph, labels: null }; T.notes = ph.staves[0].bars; T.up = ph.upbeat;
   }
-  $('tapLead').textContent = T.ph ? 'This one is a tune. Hear it in your head as you tap its rhythm.' : 'Count the beats in your head, not the notes. Every bar should last the same time.';
+  T.bars = timed(T.notes, metre, T.up);
+  const extra = [T.notes.flat().some(x => x.tie) && 'A curved line ties two notes into one: tap once and hold.', T.up && sayUpbeat(metre)].filter(Boolean).join(' ');
+  $('tapLead').textContent = T.ph ? 'This one is a tune. Hear it in your head as you tap its rhythm. ' + extra : extra || 'Count the beats in your head, not the notes. Every bar should last the same time.';
   $('tapOut').textContent = ''; drawTap(); }
-function drawTap() { drawMusic($('tapStave'), T.ph || { staves: rhythmStaves(T.bars), metre: T.metre }); beatsRow('tapBeats', T.metre); }
+const sayUpbeat = metre => `It starts with an upbeat: after the count-in, let one more bar go by and come in near the end of it, on ${metre === '6/8' ? 'the last quaver' : METRES[metre].word === 'quaver' ? 'quaver ' + METRES[metre].n : 'beat ' + METRES[metre].n}.`;
+const barName = (i, up) => up ? (i ? 'Bar ' + i : 'Upbeat') : 'Bar ' + (i + 1);
+function drawTap() { drawMusic($('tapStave'), T.ph || { staves: rhythmStaves(T.notes), metre: T.metre, upbeat: T.up }); beatsRow('tapBeats', T.metre); }
 function tapResult(r) {
   if (!r.taps.length) { $('tapOut').innerHTML = '<p class="msg">No taps came through. Have another go.</p>'; return; }
   const j = Feedback.judgeTaps(T.bars, T.metre, r.taps, r.beat), count = done('tap');
@@ -88,10 +107,10 @@ function tapResult(r) {
   let msg, tip;
   if (!j.bad.length) { msg = 'Every bar came out even.'; tip = !j.slips ? pulseTip() : 'A note or two went missing or crept in, but you held the beat, which matters more.'; }
   else if (w && Math.abs(w.off) >= Feedback.EVEN) {
-    msg = `Bar ${worst + 1} came out about ${Feedback.amount(w.off, T.metre)} ${w.off < 0 ? 'short' : 'long'}.`;
+    msg = `${T.up && !worst ? 'The upbeat' : barName(worst, T.up)} came out about ${Feedback.amount(w.off, T.metre)} ${w.off < 0 ? 'short' : 'long'}.`;
     tip = Feedback.culprit(w, T.metre) + ' ' + (w.off < 0 ? 'Keep saying the numbers through the longer notes.' : 'Say the numbers out loud and let the beat carry you past it.');
-  } else if (lost) { msg = 'Some bars had no clear beat one.'; tip = 'Aim for a tap right on each “one”, even if the notes in between go astray.'; }
-  $('tapOut').innerHTML = `<p class="msg">${msg}</p><p class="soft">${tip}</p>${Feedback.tapPicture(j, T.metre)}<div class="row"><button id="tapMine">Hear your taps with the beat</button><button id="tapAgain">Same rhythm again</button><button id="tapOn">New rhythm</button></div>`;
+  } else if (lost) { msg = 'Some bars had no clear start.'; tip = 'Aim to land the first tap of every bar, even if the notes in between go astray.'; }
+  $('tapOut').innerHTML = `<p class="msg">${msg}</p><p class="soft">${tip}</p>${Feedback.tapPicture(j, T.metre, T.notes, i => barName(i, T.up))}<div class="row"><button id="tapMine">Hear your taps with the beat</button><button id="tapAgain">Same rhythm again</button><button id="tapOn">New rhythm</button></div>`;
   const { bars, metre } = T, bpm = 60 / r.beat;
   $('tapMine').onclick = () => Feedback.hearTaps(bars, metre, bpm, r.taps);
   $('tapAgain').onclick = () => { scrollTo(0, 0); $('tapGo').click(); };
@@ -119,21 +138,21 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); if (!e.repeat) tapped(e);
 });
 document.addEventListener('keyup', e => { if (e.code === 'Space' && run && !$('tap').hidden) e.preventDefault(); });
-$('tapHear').onclick = () => T.ph ? hearStaves(T.ph, +opt('tap', 'bpm')) : hearRhythm(T.bars, T.metre, +opt('tap', 'bpm'));
+$('tapHear').onclick = () => T.ph ? hearStaves(T.ph, +opt('tap', 'bpm')) : hearRhythm(T.notes, T.metre, +opt('tap', 'bpm'), T.up);
 $('tapNew').onclick = newTap;
 
 // ---- find the barlines ----
 let H = null;
 function newHunt() {
   stopRun(); hush();
-  nextSpec('hunt');
-  const metre = metreOf('hunt'), bars = makeRhythm(metre, opt('hunt', 'level'), 4).slice(0, 3);
-  H = { metre, bars, on: new Set(), checked: false };
-  $('huntAsk').textContent = `The time signature is ${metre}: ${metre === '6/8' ? 'two dotted-crotchet beats' : METRES[metre].n + ` ${METRES[metre].word} beats`} in every bar. Tap to add the two missing barlines.`;
+  const want = nextSpec('hunt') || {}, metre = metreOf('hunt'), { notes, up } = rhythmNotes(metre, opt('hunt', 'level'), { ...want, inside: true });
+  notes.length = 3; const bars = notes.map(b => b.map(x => x.rest ? -x.d : x.d));
+  H = { metre, notes, up, bars, on: new Set(), checked: false };
+  $('huntAsk').textContent = `The time signature is ${metre}: ${metre === '6/8' ? 'two dotted-crotchet beats' : METRES[metre].n + ` ${METRES[metre].word} beats`} in every bar. ${up ? `It starts with an upbeat of ${Feedback.total(up / (METRES[metre].beat === 6 ? 2 : METRES[metre].beat), metre)}, which comes before the first barline. ` : ''}${notes.flat().some(x => x.tie) ? 'Tied notes still count for their full length. ' : ''}Tap to add the two missing barlines.`;
   $('huntOut').textContent = ''; $('huntGo').textContent = 'Check'; drawHunt();
 }
 function drawHunt() {
-  const el = $('huntStave'), W = el.clientWidth, narrow = W < 560, flat = H.bars.flat();
+  const el = $('huntStave'), W = el.clientWidth, narrow = W < 560, flat = H.notes.flat();
   // Split into equal-sized pieces that are NOT the bars, so the spacing gives nothing away
   const rows = narrow ? 2 : 1, per = Math.ceil(flat.length / rows), pieces = [];
   for (let i = 0; i < flat.length; i += per) pieces.push(flat.slice(i, i + per));
@@ -156,7 +175,7 @@ function paintHunt() {
   const right = huntKey();
   document.querySelectorAll('.gap').forEach(b => { const i = +b.dataset.i, on = H.on.has(i); b.setAttribute('aria-pressed', on); b.className = 'gap' + (on ? ' on' : '') + (H.checked && right.includes(i) ? ' miss' : '') + (H.checked && on && !right.includes(i) ? ' bad' : ''); });
   const flat = H.bars.flat(), m = H.metre;
-  if (H.checked) Feedback.markBars($('huntStave'), H.spots, Feedback.segments(flat, right, m), m, H.bars.flatMap(b => Feedback.counts(b, m)), (s, i) => 'Bar ' + (i + 1));
+  if (H.checked) Feedback.markBars($('huntStave'), H.spots, Feedback.segments(flat, right, m, H.up), m, H.bars.flatMap((b, i) => Feedback.counts(b, m, H.up && !i ? METRES[m].bar - H.up : 0)), (s, i) => H.up && !i ? '' : barName(i, H.up));
   else Feedback.markBars($('huntStave'), H.spots, H.sums || [], m, null, s => Feedback.total(s.size, m));
 }
 $('huntGo').onclick = () => {
@@ -164,16 +183,16 @@ $('huntGo').onclick = () => {
   if (!H.on.size) { $('huntOut').innerHTML = '<p class="msg">Tap between two notes to add a barline.</p>'; return; }
   const right = huntKey(), ok = H.on.size === right.length && right.every(i => H.on.has(i)), m = H.metre;
   if (!ok && !H.tried) {   // show what her own bars add up to, then one more try
-    const sums = H.sums = Feedback.segments(H.bars.flat(), H.on, m), i = sums.findIndex(s => s.size !== Feedback.barSize(m)), need = Feedback.total(Feedback.barSize(m), m);
+    const sums = H.sums = Feedback.segments(H.bars.flat(), H.on, m, H.up), i = sums.findIndex(s => s.size !== s.need), need = i < 0 ? '' : Feedback.total(sums[i].need, m);
     H.tried = true; paintHunt();
-    $('huntOut').innerHTML = i < 0 ? '' : `<p class="msg">Bar ${i + 1} adds up to ${Feedback.total(sums[i].size, m)}. It needs ${need}.</p><p class="soft">${H.on.size !== right.length ? 'There should be two barlines. ' : ''}Move a line by tapping it off and tapping a new place, then check again.</p>`;
+    $('huntOut').innerHTML = i < 0 ? '' : `<p class="msg">${H.up && !i ? 'The upbeat' : barName(i, H.up)} adds up to ${Feedback.total(sums[i].size, m)}. It needs ${need}.</p><p class="soft">${H.on.size !== right.length ? 'There should be two barlines. ' : ''}Move a line by tapping it off and tapping a new place, then check again.</p>`;
     $('huntGo').textContent = 'Check again'; return;
   }
   H.checked = true; done('hunt'); report('hunt', { r: ok ? (H.tried ? 1 : 2) : 0, tag: m, level: opt('hunt', 'level'), bars: H.bars }); paintHunt();
   $('huntOut').innerHTML = ok ? '<p class="msg">Yes, every bar adds up.</p><p class="soft">Hear it, and say the numbers along with the strong beats.</p>' : '<p class="msg">Here is where they go: the blue lines.</p><p class="soft">Follow the numbers under the notes. Each bar starts again from one.</p>';
   $('huntGo').textContent = 'Next one';
 };
-$('huntHear').onclick = () => hearRhythm(H.bars, H.metre, 66);
+$('huntHear').onclick = () => hearRhythm(H.notes, H.metre, 66, H.up);
 
 // ---- connect piano ----
 // Web MIDI: needs https, Chrome or Edge, and the player's permission. Notes stay on the device.
@@ -392,7 +411,7 @@ function newPlay() {
   P = { ph: makePhrase({ ...want, metre: metreOf('pl'), level: opt('pl', 'level'), key: k === 'mix' ? pick(Object.keys(KEYS)) : k, hands: opt('pl', 'hands') }), shapes: false, go: 0, goes: GOES[opt('pl', 'goes')] };
   $('plOut').textContent = ''; drawPlay();
   const sig = keySig(P.ph.key).join(', ') || 'no sharps or flats';
-  $('plLook').textContent = `Look first: ${keyName(P.ph.key)} (${sig}), ${P.ph.metre}. Find your starting notes, then look for steps, jumps and chord shapes.`;
+  $('plLook').textContent = `Look first: ${keyName(P.ph.key)} (${sig}), ${P.ph.metre}. Find your starting notes, then look for steps, jumps and chord shapes.` + (P.ph.upbeat ? ` It starts with an upbeat: count one more whole bar, and come in on its last ${P.ph.metre === '6/8' ? 'quaver' : 'beat'}.` : '');
 }
 function drawPlay() {
   P.groups = drawMusic($('plStave'), { ...P.ph, labels: P.shapes ? P.ph.labels : null }).groups;
@@ -417,7 +436,7 @@ $('plGo').onclick = () => {
   if (P.showWrong) { P.showWrong = null; drawPlay(); }
   const phrase = P, notes = [];
   const r = startRun({ metre: P.ph.metre, bars: P.ph.staves[0].bars.length, bpm, pulse: 'all', beatsId: 'plBeats', onstop: () => { PN.take = null; reset(); },
-    onbar: b => { if (van && b >= 0) P.groups[b].classList.add('vanish'); },
+    onbar: b => { if (van) P.groups.slice(0, b || !P.ph.upbeat ? b + 1 : 0).forEach(g => g.classList.add('vanish')); },
     onend: () => {
       reset(); $('plGo').disabled = true;
       hearOut(phrase, notes, r, found => {
@@ -448,12 +467,13 @@ function askTake(kind, some) {
   $('plOut').innerHTML = (some ? '<p class="soft">I couldn’t match that to the page this time, so you be the judge.</p>' : '') + `<p class="msg">How did it go?</p><div class="answers" id="plRate">${(kind === 'with' ? ['Stayed together to the end', 'Drifted, but joined back in', 'Stopped'] : ['Kept going to the end', 'Wobbled, but carried on', 'Stopped']).map((t, i) => `<button data-r="${2 - i}">${t}</button>`).join('')}</div>`;
 }
 const nextGo = () => P.go >= P.goes.length ? 'Try a new one, or play this once more alone.' : goKind() === 'with' ? 'Now play it again with the app.' : 'Now play it again on your own.';
+const barOne = () => P.ph.upbeat ? 0 : 1;   // bars are counted from the first full one
 // Beat first, then pauses. Notes come last, and only when asked for.
 function showTake(f) {
   const n = f.bars.length, last = f.bars[n - 1].beat, back = f.pauses.length && last === 'even';
-  const place = p => p.first ? (p.bar ? `before bar ${p.bar + 1}` : 'before you began') : `in bar ${p.bar + 1}, before beat ${p.beat}`;
+  const place = p => p.first ? (p.bar ? `before bar ${p.bar + barOne()}` : 'before you began') : `in bar ${p.bar + barOne()}, before beat ${p.beat}`;
   const even = f.bars.filter(b => b.beat === 'even').length, tail = f.bars.filter(b => b.off !== null).pop();
-  const msg = !f.finished ? `You got as far as bar ${f.bars.reduce((a, b, i) => b.beat === 'missing' ? a : i, 0) + 1}.`
+  const msg = !f.finished ? `You got as far as bar ${f.bars.reduce((a, b, i) => b.beat === 'missing' ? a : i, 0) + barOne()}.`
     : f.steady ? 'You kept with the pulse from start to finish.'
     : back ? 'You lost the pulse for a moment, then found it again.'
     : f.pauses.length ? 'You kept going to the end, a little behind the pulse.'
@@ -461,14 +481,14 @@ function showTake(f) {
   const say = f.pauses.slice(0, 2).map(place).join(' and ');
   const pause = !f.finished ? 'If you get lost, wait for a beat one and jump back in there. ' : say ? `There was a pause ${say}${f.pauses.length > 2 ? ', and a few more' : ''}. ${f.pauses[0].first && f.pauses[0].bar ? 'Look ahead to the next bar while you hold the last note.' : 'Let that note go and join in on the next beat.'} ` : tail.off < -.35 ? 'Listen for the click on each beat one. ' : '';
   const WORD = { even: 'with the pulse', pause: 'pause', late: 'behind', early: 'ahead', missing: 'not heard' };
-  $('plOut').innerHTML = `<p class="msg">${msg}</p><ol class="took">${f.bars.map((b, i) => `<li class="${b.beat === 'even' ? '' : b.beat === 'missing' ? 'none' : 'off'}"><b>Bar ${i + 1}</b>${WORD[b.beat]}</li>`).join('')}</ol><p class="soft">${pause}${nextGo()}</p><div class="row"><button id="plNotes">Check the notes</button></div>`;
+  $('plOut').innerHTML = `<p class="msg">${msg}</p><ol class="took">${f.bars.map((b, i) => `<li class="${b.beat === 'even' ? '' : b.beat === 'missing' ? 'none' : 'off'}"><b>${i + barOne() ? 'Bar ' + (i + barOne()) : 'Upbeat'}</b>${WORD[b.beat]}</li>`).join('')}</ol><p class="soft">${pause}${nextGo()}</p><div class="row"><button id="plNotes">Check the notes</button></div>`;
   $('plNotes').onclick = () => { P.showWrong = f; drawPlay(); $('plNotes').parentNode.outerHTML = notesTold(f); };
 }
 // Bars that were never reached are not wrong notes
 const differed = f => f.wrong.filter(w => f.bars[w.bar].beat !== 'missing');
 function notesTold(f) {
   const plain = ks => ks.map(k => KEYNAMES[k % 12]).join(', '), MAX = 4;
-  const one = w => `<li>Bar ${w.bar + 1}: ${w.missed ? `${plain(w.want)} was not heard.` : w.octave ? `${plain(w.want)} was right, in a different octave.` : `${plain(w.want)} is written, and ${plain(w.got)} was played.`}</li>`;
+  const one = w => `<li>${w.bar + barOne() ? 'Bar ' + (w.bar + barOne()) : 'Upbeat'}: ${w.missed ? `${plain(w.want)} was not heard.` : w.octave ? `${plain(w.want)} was right, in a different octave.` : `${plain(w.want)} is written, and ${plain(w.got)} was played.`}</li>`;
   const whole = f.octave ? `<p class="soft">You played it an octave ${f.octave > 0 ? 'higher' : 'lower'} than written.</p>` : '';
   const wrong = differed(f);
   if (!wrong.length) return whole + `<p class="soft">${f.finished && f.bars.every(b => b.beat !== 'missing') ? 'Every written note was there.' : 'The notes you played were right.'}</p>`;

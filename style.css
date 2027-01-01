@@ -42,7 +42,7 @@ select{background:var(--deep);color:#fff;font-size:16px;padding:6px 10px}
 .roll{position:relative;height:46px}
 .roll i{position:absolute;box-sizing:border-box;font-style:normal}
 .roll .g{top:0;height:100%;width:1px;background:#2b6472}.roll .end{width:0;background:none;border-left:2px dashed var(--soft)}
-.rolls .w{background:#9dbec6;border-radius:4px}.rolls .rest{background:none;border:1.5px dashed #9dbec6}
+.rolls .w{background:#9dbec6;border-radius:4px}.rolls .rest{background:none;border:1.5px dashed #9dbec6}.rolls .held{background:#9dbec6;opacity:.5}
 .rolls .m{background:var(--even);border-radius:4px;color:#1b2a2e}.rolls .short{background:var(--short)}.rolls .long{background:var(--long)}
 .roll .w,.roll .m{border-right:2px solid var(--deep);background-clip:padding-box}
 .roll .w{top:4px;height:12px}.roll .rest{border-right-width:1.5px;border-right-color:#9dbec6}
