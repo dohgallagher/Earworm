@@ -1,7 +1,7 @@
 // The hamster, its cage, and the stars that furnish it. Uses $, S, save, dayKey and PLAN from app.js, and piano() from music.js.
 // Most stars are for trying: finishing and keeping going. A few are for accuracy, and a wrong answer never costs any. The hamster is never hungry, sad or lost.
 // Only the functions named in the return at the foot are visible to app.js.
-const { earn, keptGoing, paintStars, paintPetCard, showCage, leaveCage } = (() => {
+const { earn, accuracyStars, keptGoing, paintStars, paintPetCard, showCage, leaveCage } = (() => {
 const PAY = { tap: 1, hunt: 1, ear: 1, play: 3 };            // stars each time
 const EVERY = { shapes: 2 };                 // one star for every so many
 const PLAN_BONUS = 5, WELCOME = 10;
@@ -16,22 +16,25 @@ const has = id => pet().own.includes(id);
 const levels = () => 1 + has('level2') + has('level3');
 
 // ---- earning ----
-// Called by done() with today's count for that activity, and the result if one was measured.
-// Each activity pays up to twice its share of the daily plan. result.mark is 2 for secure, 1 for nearly, 0 for found it hard.
-// A secure phrase pays one star extra; anywhere else, every two secure answers do. Self-ratings never come here, so they can be honest.
-const plan = () => typeof PLAN === 'function' ? PLAN() : PLAN;
-const paying = (k, n) => n <= 2 * ((plan().find(a => a[0] === k) || [])[3] || 3);
-function earn(k, n, result) {
-  const d = S.days[dayKey()] || {}, p = pet(); let got = 0, why = '';
-  if (paying(k, n)) {
-    got = EVERY[k] ? +(n % EVERY[k] === 0) : PAY[k] || 1;
-    if (result && result.mark === 2) {
-      if (k !== 'play') p.spot = (p.spot || 0) + 1;
-      if (k === 'play' || p.spot % 2 === 0) { got++; why = 'Spot on'; }
-    }
-  }
-  if (p.bonusDay !== dayKey() && plan().every(([a, , , m]) => (d[a] || 0) >= m)) { p.bonusDay = dayKey(); got += PLAN_BONUS; why = 'The whole plan done'; }
-  save(); addStars(got, why);
+// Called by done() with today's count for that activity. Each activity pays up to twice its share of the daily plan.
+const paying = (k, n) => n <= 2 * ((PLAN.find(a => a[0] === k) || [])[3] || 3);
+function earn(k, n) {
+  const d = S.days[dayKey()] || {}, p = pet(), whole = p.bonusDay !== dayKey() && PLAN.every(([a, , , m]) => (d[a] || 0) >= m);
+  let got = 0;
+  if (paying(k, n)) got = EVERY[k] ? +(n % EVERY[k] === 0) : PAY[k] || 1;
+  if (whole) { p.bonusDay = dayKey(); got += PLAN_BONUS; }
+  addStars(got, whole ? 'The whole plan done' : '');
+}
+// Called by outcome() with a measured result, after done(). r is 2 for secure, 1 for nearly, 0 for worth revisiting.
+// A secure phrase pays one star; anywhere else, every two secure answers do. Self-ratings never pay, so they can be honest.
+const rated = {};
+function accuracyStars(k, o) {
+  const n = (S.days[dayKey()] || {})[k] || 0, turn = dayKey() + ':' + n, p = pet();
+  if (!n || !o || o.self || rated[k] === turn) return;   // once for each exercise finished
+  rated[k] = turn;
+  if (o.r !== 2 || !paying(k, n)) return;
+  if (k !== 'play') { p.spot = (p.spot || 0) + 1; save(); }
+  if (k === 'play' || p.spot % 2 === 0) addStars(1, 'Spot on');
 }
 // One more for tapping on through to the last bar, whatever the taps were like
 function keptGoing(taps, notes, lastBar, count) {
@@ -335,7 +338,7 @@ function showCage() {
   if (!$('cageArt')) {
     $('cage').innerHTML = `<h1 id="petTitle"></h1><div class="cageGrid"><div><div id="cageArt"></div><p id="petSay" class="look"></p><div id="petName"></div></div>
       <div class="shopBox"><p id="shopStars" class="msg"></p><div id="shop"></div></div></div>
-      <details><summary>How to earn stars</summary><ul class="soft"><li>Finish a rhythm: 1, and 1 more for tapping on to the last bar</li><li>Find the barlines: 1</li><li>Every two shapes: 1</li>${plan().some(x => x[0] === 'ear') ? '<li>Every jump by ear: 1</li>' : ''}<li>Play a phrase, however it went: 3</li><li>Finish the whole daily plan: ${PLAN_BONUS} extra</li><li>Every two answers that are spot on: 1 extra</li><li>A phrase the piano hears as spot on: 1 extra</li></ul><p class="soft">Most stars are for trying, and a wrong answer never loses any. Each activity gives stars for up to twice its daily plan.</p></details>`;
+      <details><summary>How to earn stars</summary><ul class="soft"><li>Finish a rhythm: 1, and 1 more for tapping on to the last bar</li><li>Find the barlines: 1</li><li>Every two shapes: 1</li>${PLAN.some(x => x[0] === 'ear') ? '<li>Every jump by ear: 1</li>' : ''}<li>Play a phrase, however it went: 3</li><li>Finish the whole daily plan: ${PLAN_BONUS} extra</li><li>Every two answers that are spot on: 1 extra</li><li>A phrase the piano hears as spot on: 1 extra</li></ul><p class="soft">Most stars are for trying, and a wrong answer never loses any. Each activity gives stars for up to twice its daily plan.</p></details>`;
     $('cageArt').onclick = e => { const g = e.target.closest('[data-send]'); if (g) send(g.dataset.send); };
     $('shop').onclick = e => { const b = e.target.closest('[data-buy]'); if (b) buy(b.dataset.buy); };
     $('petName').onclick = e => { if (e.target.id === 'rename') paintName(true); };
@@ -344,5 +347,5 @@ function showCage() {
   drawCage(); paintShop(); paintName(); live();
 }
 const leaveCage = () => { living++; };
-return { earn, keptGoing, paintStars, paintPetCard, showCage, leaveCage };
+return { earn, accuracyStars, keptGoing, paintStars, paintPetCard, showCage, leaveCage };
 })();
