@@ -2,7 +2,7 @@
 
 Five-minute piano sight-reading practice, aimed at roughly Grade 3 to 4. Works in any modern browser and installs to the home screen on Android and ChromeOS.
 
-- **Tap the rhythm**: tap against a pulse that can fade away, then see each bar drawn against the written notes, measured from the player's own beat one. The counting can be shown under the notes.
+- **Tap the rhythm**: tap against a pulse that can fade away, then see each bar drawn against the written notes, measured from the player's own beat one. How long each note is held is shown too, and mentioned once the bars are even; it never changes the result. The counting can be shown under the notes.
 - **Find the barlines**: add the missing barlines using the time signature. A first miss shows what each bar adds up to, then there is a second try.
 - **Spot the shape**: intervals, chord inversions, scale or arpeggio, and chord names. The pattern is marked on the stave after answering, or before it as a clue, with a rule for working it out.
 - **Jumps by ear**: hear an interval, name it, then sing it back and check.
