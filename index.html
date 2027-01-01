@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Earworm sight reading</title>
-<meta name="claude:search" content="A piano sight-reading trainer. The player taps rhythms against a fading pulse and sees whether each bar came out the same length, finds missing barlines, names intervals, chords and arpeggios on the stave or by ear, and reads short phrases whose bars vanish. Deep teal with white music cards. Also: rhythm trainer, music theory practice app.">
+<meta name="claude:search" content="A piano sight-reading trainer. The player taps rhythms against a fading pulse and sees whether each bar came out the same length, finds missing barlines, names intervals, chords and arpeggios on the stave, names and sings intervals by ear, and reads short phrases whose bars vanish. Deep teal with white music cards. Also: rhythm trainer, music theory practice app.">
 <meta name="theme-color" content="#0f4756">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -13,7 +13,7 @@
 <body>
 <header><button id="home" class="logo" data-go="today">Earworm</button>
 <nav id="nav" aria-label="Activities">
-<button data-go="tap">Tap</button><button data-go="hunt">Barlines</button><button data-go="shapes">Shapes</button><button data-go="play">Play</button>
+<button data-go="tap">Tap</button><button data-go="hunt">Barlines</button><button data-go="shapes">Shapes</button><button data-go="ear">Ear</button><button data-go="play">Play</button>
 </nav></header>
 <main>
 
@@ -53,10 +53,28 @@
 <div class="row"><button class="big" id="shNext" hidden>Next</button><button id="shHear">Hear it</button></div>
 </section>
 
+<section id="ear" hidden>
+<h1 id="earAsk">How big is the jump?</h1>
+<p class="lead" id="earLead"></p>
+<div class="opts" id="earOpts"></div>
+<div class="row"><button class="big" id="earHear">Hear the jump</button></div>
+<div id="earAns" class="answers"></div>
+<div class="card" id="earCard" hidden><div id="earStave"></div></div>
+<div id="earOut" aria-live="polite"></div>
+<div id="earSing" hidden>
+<p id="earSingLead">Now sing it. Take the first note, sing both, then check.</p>
+<div class="row"><button id="earFirst">First note</button><button id="earCheck">Check</button></div>
+<div class="answers" id="earRate" hidden><button data-r="2">Matched it</button><button data-r="1">Close</button><button data-r="0">Not this time</button></div>
+</div>
+<div class="row"><button id="earNext" hidden>Next</button></div>
+</section>
+
 <section id="play" hidden>
 <h1>Play it, don’t stop</h1>
 <p class="lead">Wrong notes don’t matter. Keep the beat and reach the end.</p>
 <div class="opts" id="plOpts"></div>
+<ol class="goes" id="plGoes"></ol>
+<p class="soft goHow" id="plHow"></p>
 <div class="card"><div id="plStave"></div><div class="beats" id="plBeats"></div></div>
 <p id="plLook" class="look"></p>
 <div class="row"><button class="big" id="plGo">Count me in</button><button id="plShapes">Show the shapes</button><button id="plHear">Hear it</button><button id="plNew">New phrase</button></div>
