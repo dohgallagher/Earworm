@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each save sits at a 64-character address made from its private code.
+    // A device that knows the address can read and update that one save.
+    // Nobody can list saves or delete them, and everything else is refused.
+    match /saves/{id} {
+      allow get: if id.matches('^[0-9a-f]{64}$');
+      allow create, update: if id.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['data'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 700000;
+    }
+  }
+}

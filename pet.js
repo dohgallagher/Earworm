@@ -1,7 +1,7 @@
 // The hamster, its cage, and the stars that furnish it. Uses $, S, save, dayKey and PLAN from app.js, and piano() from music.js.
-// Stars are for finishing and keeping going, never for right answers. The hamster is never hungry, sad or lost.
+// Most stars are for trying: finishing and keeping going. A few are for accuracy, and a wrong answer never costs any. The hamster is never hungry, sad or lost.
 // Only the functions named in the return at the foot are visible to app.js.
-const { earn, keptGoing, paintStars, paintPetCard, showCage, leaveCage } = (() => {
+const { earn, accuracyStars, planBonus, petRules, keptGoing, paintStars, paintPetCard, showCage, leaveCage } = (() => {
 const PAY = { tap: 1, hunt: 1, ear: 1, play: 3 };            // stars each time
 const EVERY = { shapes: 2 };                 // one star for every so many
 const PLAN_BONUS = 5, WELCOME = 10;
@@ -17,17 +17,31 @@ const levels = () => 1 + has('level2') + has('level3');
 
 // ---- earning ----
 // Called by done() with today's count for that activity. Each activity pays up to twice its share of the daily plan.
+const paying = (k, n) => n <= 2 * ((PLAN.find(a => a[0] === k) || [])[3] || 3);
 function earn(k, n) {
-  const share = (PLAN.find(p => p[0] === k) || [])[3];
-  let got = 0;
-  if (!share || n <= share * 2) got = EVERY[k] ? +(n % EVERY[k] === 0) : PAY[k] || 1;
-  const d = S.days[dayKey()] || {}, p = pet(), whole = p.bonusDay !== dayKey() && PLAN.every(([a, , , m]) => (d[a] || 0) >= m);
-  if (whole) { p.bonusDay = dayKey(); got += PLAN_BONUS; }
-  addStars(got, whole ? 'The whole plan done' : '');
+  if (paying(k, n)) addStars(EVERY[k] ? +(n % EVERY[k] === 0) : PAY[k] || 1);
+  planBonus();
+}
+// Pays once a day, when today's plan is complete. Safe to call at any time.
+function planBonus() {
+  const d = S.days[dayKey()] || {}, p = pet();
+  if (p.bonusDay === dayKey() || !PLAN.every(([a, , , m]) => (d[a] || 0) >= m)) return;
+  p.bonusDay = dayKey(); addStars(PLAN_BONUS, 'The whole plan done');
+}
+// Called by outcome() with a measured result, after done(). r is 2 for secure, 1 for nearly, 0 for worth revisiting.
+// A secure phrase pays one star; anywhere else, every two secure answers do. Self-ratings never pay, so they can be honest.
+const rated = {};
+function accuracyStars(k, o) {
+  const n = (S.days[dayKey()] || {})[k] || 0, turn = dayKey() + ':' + n, p = pet();
+  if (!n || !o || o.self || rated[k] === turn) return;   // once for each exercise finished
+  rated[k] = turn;
+  if (o.r !== 2 || !paying(k, n)) return;
+  if (k !== 'play') { p.spot = (p.spot || 0) + 1; save(); }
+  if (k === 'play' || p.spot % 2 === 0) addStars(1, 'Spot on');
 }
 // One more for tapping on through to the last bar, whatever the taps were like
 function keptGoing(taps, notes, lastBar, count) {
-  if (taps.length >= notes / 2 && taps[taps.length - 1] >= lastBar && count <= 2 * PLAN.find(p => p[0] === 'tap')[3]) addStars(1, 'You kept going');
+  if (taps.length >= notes / 2 && taps[taps.length - 1] >= lastBar && paying('tap', count)) addStars(1, 'You kept going');
 }
 let toastSum = 0, toastTimer = 0;
 function addStars(n, why) {
@@ -89,19 +103,20 @@ function curled(id) {
 }
 
 // ---- things for the cage ----
-// at: [floor, x]. back is drawn behind the hamster and front before it, both standing on (0,0). box is the shop picture's viewBox.
+// at: [floor, x]. The hamster goes in front of everything, except while using a thing: then it is between back and front.
+// Both stand on (0,0). box is the shop picture's viewBox.
 const KEYS8 = [0, 1, 2, 3, 4, 5, 6, 7];
 const THINGS = [
   { id: 'wheel', name: 'Wheel', cost: 10, at: [0, 195], box: '-72 -140 144 144', doing: 'is running on the wheel',
     back: `<path d="M-34 4 0-68 34 4" stroke="#8a5a34" stroke-width="8" fill="none" stroke-linejoin="round"/><circle cy="-68" r="62" fill="#ffd34d" opacity=".28"/><g class="spin"><path d="M0-130V-6M-62-68H62M-44-112 44-24M44-112-44-24" stroke="#ffe9a6" stroke-width="3"/></g>`,
     front: `<circle cy="-68" r="62" fill="none" stroke="#ffd34d" stroke-width="7"/><circle cy="-68" r="6" fill="#ff8266"/>` },
-  { id: 'ball', name: 'Ball', cost: 15, at: [0, 375], box: '-24 -41 48 48', doing: 'is playing with the ball',
+  { id: 'ball', name: 'Ball', cost: 15, at: [0, 375], from: [0, 437], box: '-24 -41 48 48', doing: 'is playing with the ball',
     front: `<g class="roll" transform="translate(0 -17)"><g class="rollin"><circle r="17" fill="#ff8266"/><path d="M-17 0Q0 9 17 0M0-17Q-9 0 0 17" stroke="#fff" stroke-width="3" fill="none"/></g></g>` },
   { id: 'lights', name: 'Fairy lights', cost: 25, box: '0 -12 80 50', art: lights(80) },
   { id: 'level2', name: 'Second floor', cost: 40, box: '-50 -84 100 96', level: true, art: `<path d="M-44 0H44M-44-50H10" stroke="#d99a5b" stroke-width="9" stroke-linecap="round"/><path d="M20 0V-62M38 0V-62M20-12H38M20-26H38M20-40H38M20-54H38" stroke="#ffe0b0" stroke-width="4"/>` },
-  { id: 'tunnel', name: 'Tunnel', cost: 30, need: 2, at: [1, 325], box: '-66 -74 132 82', doing: 'is in the tunnel',
+  { id: 'tunnel', name: 'Tunnel', cost: 30, need: 2, at: [1, 325], from: [1, 236], box: '-66 -74 132 82', doing: 'is in the tunnel',
     back: `<path d="M-58 0V-34Q-58-62-40-62H40Q58-62 58-34V0z" fill="#2f8a70"/>`,
-    front: `<path d="M-40 0V-34Q-40-64-20-64H34Q56-64 56-34V0z" fill="#4cc19c"/><path d="M-20-64Q-2-60-2-34V0M12-64Q28-60 28-34V0" stroke="#35a583" stroke-width="5" fill="none"/><circle cx="14" cy="-32" r="13" fill="#2f8a70"/><path d="M-40 2V-34Q-40-64-20-64" stroke="#8be0c5" stroke-width="5" fill="none"/>` },
+    front: `<path fill-rule="evenodd" d="M-40 0V-34Q-40-64-20-64H34Q56-64 56-34V0zM0-32a14 14 0 1 0 28 0a14 14 0 1 0-28 0z" fill="#4cc19c"/><path d="M-20-64Q-2-60-2-34V0M12-64Q28-60 28-34V0" stroke="#35a583" stroke-width="5" fill="none"/><circle cx="14" cy="-32" r="15" fill="none" stroke="#8be0c5" stroke-width="4"/><path d="M-40 2V-34Q-40-64-20-64" stroke="#8be0c5" stroke-width="5" fill="none"/>` },
   { id: 'sand', name: 'Sand bath', cost: 35, need: 2, at: [1, 190], box: '-60 -50 120 60', doing: 'is rolling in the sand',
     back: `<ellipse cy="-14" rx="52" ry="9" fill="#c9a468"/>`,
     front: `<path d="M-54-15Q0 2 54-15L46 2H-46z" fill="#7bb8e8"/><path d="M-49-17Q-20-24 0-17T49-17Q20-4 0-5T-49-17z" fill="#ecd29b"/>` },
@@ -122,6 +137,8 @@ const THINGS = [
   { id: 'strawberry', name: 'Strawberry', cost: 5, treat: true, box: '-16 -16 32 32', art: `<path d="M0 13C-9 8-13-1-10-7-5-11 5-11 10-7 13-1 9 8 0 13z" fill="#e8434f"/><path d="M-9-8 0-4 9-8 3-10 0-15-3-10z" fill="#4da35a"/><g fill="#ffe08a"><circle cx="-5" cy="0" r="1"/><circle cx="4" cy="1" r="1"/><circle cx="0" cy="6" r="1"/></g>` }
 ];
 const thing = id => THINGS.find(t => t.id === id);
+// What a merge of two devices needs to know
+const petRules = { WELCOME, PLAN_BONUS, costOf: id => (thing(id) || { cost: 0 }).cost };
 function lights(w) {
   const cols = ['#ffd34d', '#ff8266', '#8be0c5', '#ffc2da']; let d = 'M0 0', b = '';
   for (let x = 0, i = 0; x < w; x += 40, i++) { d += `Q${x + 20} 26 ${x + 40} 0`; b += `<circle class="bulb b${i % 2}" cx="${x + 20}" cy="18" r="6" fill="${cols[i % 4]}"/>`; }
@@ -141,26 +158,27 @@ function bedding(y, x0, x1, deep) {
   return `<path d="${d}V${y + deep}z" fill="#edc98a"/><path d="${c}" stroke="#d3a762" stroke-width="2" fill="none" stroke-linecap="round"/>`;
 }
 function drawCage() {
-  const n = levels(), top = -(n * FH) - 10, put = (id, [f, x], art) => art ? `<g class="t-${id}" data-send="${id}" transform="translate(${x} ${floorY(f)})">${art}</g>` : '';
+  const n = levels(), top = -(n * FH) - 10, put = (id, [f, x], art, front) => art ? `<g class="t-${id}"${front ? ` data-front="${id}"` : ''} data-send="${id}" transform="translate(${x} ${floorY(f)})">${art}</g>` : '';
   const mine = THINGS.filter(t => t.at && has(t.id));
   let bars = '', shelves = '', ladders = '';
   for (let x = 20; x < 480; x += 22) bars += `M${x} ${top}V-4`;
   for (let f = 1; f < n; f++) {
     const g = LADDER[f - 1], y = floorY(f);
-    [[6, g - 27], [g + 27, 474]].forEach(([a, b]) => { if (b > a) shelves += `<rect x="${a}" y="${y}" width="${b - a}" height="10" rx="3" fill="#d99a5b"/>` + bedding(y, a + 2, b - 2, 4); });
+    [[6, g - 27], [g + 27, 474]].forEach(([a, b]) => { if (b - a > 12) shelves += `<rect x="${a}" y="${y}" width="${b - a}" height="10" rx="3" fill="#d99a5b"/>` + bedding(y, a + 2, b - 2, 4); });
     let rungs = ''; for (let r = y + 14; r < y + FH; r += 20) rungs += `M${g - 15} ${r}H${g + 15}`;
     ladders += `<path d="M${g - 15} ${y - 26}V${y + FH}M${g + 15} ${y - 26}V${y + FH}${rungs}" stroke="#ffe0b0" stroke-width="5" stroke-linecap="round"/>`;
   }
   $('cageArt').innerHTML = `<svg viewBox="0 ${top - 10} 480 ${-top + 46}" role="img" aria-label="${esc(petName())} in a cage with ${n} ${n === 1 ? 'floor' : 'floors'}">
-    <rect x="4" y="${top - 4}" width="472" height="${-top + 36}" rx="20" fill="#47799e"/><path d="${bars}" stroke="#6f9bbb" stroke-width="2"/>${has('lights') ? `<g transform="translate(0 ${top + 4})">${lights(480)}</g>` : ''}
+    <defs><clipPath id="tub"><rect x="4" y="${top - 4}" width="472" height="${-top + 36}" rx="20"/></clipPath></defs><g clip-path="url(#tub)"><rect y="${top - 4}" width="480" height="${-top + 36}" fill="#47799e"/><path d="${bars}" stroke="#6f9bbb" stroke-width="2"/>${has('lights') ? `<g transform="translate(0 ${top + 4})">${lights(480)}</g>` : ''}
     ${shelves}${ladders}
-    <g transform="translate(300 -112)"><rect x="-13" y="-36" width="26" height="62" rx="8" fill="#bfe4f5"/><rect x="-13" y="-10" width="26" height="36" rx="8" fill="#7cc4e8"/><rect x="-14" y="22" width="28" height="9" rx="3" fill="#ff8266"/><path d="M0 30v10l7 9" stroke="#dde6ea" stroke-width="5" fill="none"/></g>
+    <g transform="translate(338 -112)"><rect x="-13" y="-36" width="26" height="62" rx="8" fill="#bfe4f5"/><rect x="-13" y="-10" width="26" height="36" rx="8" fill="#7cc4e8"/><rect x="-14" y="22" width="28" height="9" rx="3" fill="#ff8266"/><path d="M0 30v10l7 9" stroke="#dde6ea" stroke-width="5" fill="none"/></g>
     ${put('house', PLACE.house, HOUSE.back)}${mine.map(t => put(t.id, t.at, t.back)).join('')}
     <g id="ham" data-send="pat"><g class="p-up">${upright('h')}</g><g class="p-side">${side('h')}</g><g class="p-zz">${curled('h')}</g></g>
-    ${put('house', PLACE.house, HOUSE.front)}${put('bowl', PLACE.bowl, BOWL)}${mine.map(t => put(t.id, t.at, t.front)).join('')}
-    ${bedding(0, 6, 474, 24)}<g id="fx" aria-hidden="true"></g><rect x="4" y="${top - 4}" width="472" height="${-top + 36}" rx="20" fill="none" stroke="#0a3541" stroke-width="6"/></svg>`;
+    ${put('house', PLACE.house, HOUSE.front, 1)}${put('bowl', PLACE.bowl, BOWL, 1)}${mine.map(t => put(t.id, t.at, t.front, 1)).join('')}
+    <g id="before"></g>${bedding(0, 4, 476, 32)}</g><g id="fx" aria-hidden="true"></g><rect x="4" y="${top - 4}" width="472" height="${-top + 36}" rx="20" fill="none" stroke="#0a3541" stroke-width="6"/></svg>`;
   const root = $('cageArt').firstChild, all = s => [...root.querySelectorAll(s)];
-  el = { root, all, ham: root.querySelector('#ham'), poses: { up: root.querySelector('.p-up'), side: root.querySelector('.p-side'), zz: root.querySelector('.p-zz') }, la: all('.leg.a'), lb: all('.leg.b'), fx: root.querySelector('#fx') };
+  el = { root, all, ham: root.querySelector('#ham'), poses: { up: root.querySelector('.p-up'), side: root.querySelector('.p-side'), zz: root.querySelector('.p-zz') }, la: all('.leg.a'), lb: all('.leg.b'), fx: root.querySelector('#fx'), before: root.querySelector('#before') };
+  layer(using);
   dress($('ham')); fillBowl(); paintHam();
 }
 const dress = g => ['bow', 'hat'].forEach(w => g.querySelectorAll('.w-' + w).forEach(x => { x.style.display = pet().wear.includes(w) ? '' : 'none'; }));
@@ -168,6 +186,20 @@ const fillBowl = () => { const f = el.root.querySelector('.food'); f.innerHTML =
 function paintHam() {
   el.ham.setAttribute('transform', `translate(${h.x} ${h.y}) scale(${h.dir * h.size} ${h.size}) rotate(${h.rot})`);
   for (const k in el.poses) el.poses[k].style.display = h.pose === k ? '' : 'none';
+}
+// What the hamster is using. It sits behind that thing's front, and in front of everything else.
+let using = '';
+function layer(id) {
+  using = id; const front = id && el.root.querySelector(`[data-front="${id}"]`);
+  el.before.append(el.ham, ...(front ? [front] : []));
+}
+// Fades out and in again on the other side, so stepping into or out of something doesn't jump
+async function step(id, place) {
+  const show = v => { el.ham.style.opacity = v; };
+  await during(160, p => show(1 - p), { cut: false, still: 0 });
+  layer(id); place && place(); paintHam();
+  await during(160, p => show(p), { cut: false, still: 0 });
+  show('');
 }
 const stride = a => { el.la.forEach(l => l.setAttribute('transform', `rotate(${a})`)); el.lb.forEach(l => l.setAttribute('transform', `rotate(${-a})`)); };
 function float(text, x, y) {
@@ -198,9 +230,10 @@ async function walk(x) {
 async function goTo([f, x]) {
   while (h.floor !== f) {
     const up = f > h.floor, lad = LADDER[up ? h.floor : h.floor - 1]; await walk(lad); if (wish) return false;
-    const a = floorY(h.floor), b = floorY(h.floor + (up ? 1 : -1));
-    Object.assign(h, { pose: 'side', dir: 1, rot: up ? -90 : 90 });
-    await during(1700, (p, t) => { h.x = lad + (up ? 22 : -22); h.y = a + (b - a) * p + (up ? 34 : -34) * (1 - p); stride(Math.sin(t * 13) * 24); }, { cut: false, still: 0 });
+    const a = floorY(h.floor), b = floorY(h.floor + (up ? 1 : -1)), c = a - (up ? 46 : 25), e = b - (up ? 20 : 55);   // the whole body stays above the floor it leaves or reaches
+    const right = lad > 240;   // back towards the middle of the cage, so a hat stays in view
+    Object.assign(h, { pose: 'side', dir: up === right ? 1 : -1, rot: up ? -90 : 90 });
+    await during(1700, (p, t) => { h.x = lad + (right ? 22 : -22); h.y = c + (e - c) * p; stride(Math.sin(t * 13) * 24); }, { cut: false, still: 0 });
     h.floor += up ? 1 : -1; Object.assign(h, { rot: 0, x: lad, y: b }); stride(0); if (wish) return false;
   }
   await walk(x); return !wish;
@@ -209,47 +242,55 @@ const cheeks = s => el.all('.p-up .cheeks').forEach(c => { c.style.transform = `
 const hands = (y, r = 0) => el.all('.p-up .paws').forEach(c => c.setAttribute('transform', `translate(0 ${y}) rotate(${r} 0 -40)`));
 const shut = on => el.all('.eye').forEach(e => { e.style.transform = on ? 'scaleY(.12)' : ''; });
 const turn = (q, a, x = 0, y = 0) => el.all(q).forEach(e => e.setAttribute('transform', `rotate(${a} ${x} ${y})`));
-async function nap(ms, sway) {
+const stand = () => Object.assign(h, { pose: 'up', rot: 0, size: SIZE, dir: 1, y: floorY(h.floor) });
+async function nap(ms, sway, size = SIZE) {
   h.pose = 'zz'; h.dir = 1; let last = -2;
-  await during(ms, (p, t) => { h.size = SIZE * (1 + Math.sin(t * 2) * .012); sway && sway(t); if (t - last > 1.6) { last = t; float('z', h.x + 26, h.y - 44); } });
-  h.size = SIZE;
+  await during(ms, (p, t) => { h.size = size * (1 + Math.sin(t * 2) * .012); sway && sway(t); if (t - last > 1.6) { last = t; float('z', h.x + 26, h.y - 44); } });
+  h.size = size;
 }
 const TUNES = [[60, 64, 67, 72, 67, 64, 60], [67, 65, 64, 62, 60], [60, 62, 64, 65, 67, 67, 72], [72, 67, 69, 67, 64, 60]];
 // What happens at each place. Every one leaves the hamster standing on a floor again.
 const ACTS = {
-  async house() { h.y -= 2; await nap(9000); },
+  async house() { await step('house', () => { h.pose = 'zz'; h.dir = 1; h.size = .6; h.x = 65; h.y -= 2; }); await nap(9000, null, .6); await step('', stand); },
   async wheel() {
-    Object.assign(h, { pose: 'side', dir: 1, size: .68, y: -11 });
-    await during(8000, (p, t) => { stride(Math.sin(t * 20) * 32); h.y = -11 - Math.abs(Math.sin(t * 20)) * 2; turn('.t-wheel .spin', -t * 260, 0, -68); }); stride(0);
+    await step('wheel', () => Object.assign(h, { pose: 'side', dir: 1, size: .68, y: -11 }));
+    await during(8000, (p, t) => { stride(Math.sin(t * 20) * 32); h.y = -11 - Math.abs(Math.sin(t * 20)) * 2; turn('.t-wheel .spin', -t * 260, 0, -68); }); stride(0); await step('', stand);
   },
   async ball() {
     const put = (x, r) => { el.all('.t-ball .roll').forEach(e => e.setAttribute('transform', `translate(${x} -17)`)); turn('.t-ball .rollin', r); };
-    h.pose = 'side';
-    await during(6400, (p, t) => { const w = 1 - Math.cos(t * Math.PI / 1.6), x = -w * 50, left = Math.sin(t * Math.PI / 1.6) > 0; h.dir = left ? -1 : 1; h.x = 375 + x + (left ? 68 : -68); h.x = Math.min(440, Math.max(60, h.x)); put(x, x * 3.4); stride(Math.sin(t * 12) * 26); });
+    h.pose = 'side'; h.dir = -1;
+    await during(6400, (p, t) => { const x = (Math.cos(t * Math.PI / 1.6) - 1) * 26; h.x = 437 + x; put(x, x * 3.4); stride(Math.sin(t * 12) * 26); });
+    h.x = 437;
     stride(0); put(0, 0);
   },
-  async tunnel() { for (const x of [392, 258, 325]) { await walk(x); if (wish) return; } h.pose = 'up'; h.size = .62; await during(3500, (p, t) => { h.x = 339; h.y = floorY(1) + 14; shut(t % 1.7 > 1.55); }); shut(false); },
+  async tunnel() {
+    layer('tunnel'); h.dir = 1;
+    await walk(325);
+    if (!wish) { await step('tunnel', () => { h.pose = 'up'; h.size = .46; h.x = 339; h.y = floorY(1) + 1; el.ham.classList.add('bare'); }); await during(3500, (p, t) => shut(t % 1.7 > 1.55)); shut(false); await step('tunnel', () => { el.ham.classList.remove('bare'); stand(); h.pose = 'side'; }); }
+    wish || await walk(408); await step('', stand);
+  },
   async sand() {
     // On its back, wriggling, with any outfit off for the bath
     Object.assign(h, { pose: 'side', dir: 1 }); let last = 0; const y = floorY(1) - 14;
-    el.ham.classList.add('bare');
-    await during(5200, (p, t) => { h.rot = 180 + Math.sin(t * 5) * 16; const a = h.rot * Math.PI / 180; h.x = 190 + Math.sin(t * 2.5) * 10 - Math.sin(a) * 24; h.y = y - 22 + Math.cos(a) * 24; stride(Math.sin(t * 16) * 30); if (t - last > .45) { last = t; float('•', 150 + Math.random() * 80, y - 14); } }).finally(() => el.ham.classList.remove('bare'));
-    Object.assign(h, { rot: 0, x: 190 }); stride(0);
+    await step('sand', () => { el.ham.classList.add('bare'); h.rot = 180; h.x = 190; h.y = y - 46; });
+    await during(5200, (p, t) => { h.rot = 180 + Math.sin(t * 5) * 16; const a = h.rot * Math.PI / 180; h.x = 190 + Math.sin(t * 2.5) * 10 - Math.sin(a) * 24; h.y = y - 22 + Math.cos(a) * 24; stride(Math.sin(t * 16) * 30); if (t - last > .45) { last = t; float('•', 150 + Math.random() * 80, y - 14); } });
+    stride(0); await step('', () => { el.ham.classList.remove('bare'); stand(); h.x = 190; });
   },
-  async hammock() { const y = h.y; h.y = y - 24; await nap(9000, t => { const a = Math.sin(t * 1.5) * 4; turn('.t-hammock .sway', a, 0, -84); h.rot = a; h.x = 268 - Math.sin(a * Math.PI / 180) * 60; }); turn('.t-hammock .sway', 0); h.rot = 0; h.y = y; },
+  async hammock() { await step('hammock', () => { h.pose = 'zz'; h.dir = 1; h.y -= 24; }); await nap(9000, t => { const a = Math.sin(t * 1.5) * 4; turn('.t-hammock .sway', a, 0, -84); h.rot = a; h.x = 268 - Math.sin(a * Math.PI / 180) * 60; }); turn('.t-hammock .sway', 0); await step('', () => { stand(); h.x = 268; }); },
   async piano(asked) {
-    h.pose = 'up'; const y = h.y, tune = pick(TUNES); let i = -1; h.y = y - 8;
+    const y = h.y, tune = pick(TUNES); let i = -1;
+    await step('piano', () => { h.pose = 'up'; h.y = y - 8; });
     if (asked) { audio(); hush(); tune.forEach((m, k) => piano(m + 12, AC.currentTime + .1 + k * .42, .5, .14)); }
     await during(tune.length * 420 + 900, (p, t) => { const k = Math.floor((t - .1) / .42); if (k > i && k >= 0 && k < tune.length) { i = k; float(k % 2 ? '♪' : '♫', 110 + k * 9, y - 92); } hands(6 + Math.abs(Math.sin(t * 7.5)) * 4, Math.sin(t * 7.5) * 10); });
-    hands(0); h.y = y;
+    hands(0); await step('', stand);
   },
-  async castle() { const y = h.y; h.pose = 'up'; h.size = .74; await during(6000, (p, t) => { h.y = y - Math.min(1, t * 1.4) * 62; h.dir = Math.sin(t * 1.3) > 0 ? 1 : -1; shut(t % 2.3 > 2.15); }); shut(false); h.y = y; h.dir = 1; },
+  async castle() { const y = h.y; await step('castle', () => { h.pose = 'up'; h.size = .74; }); await during(6000, (p, t) => { h.y = y - Math.min(1, t * 1.4) * 62; h.dir = Math.sin(t * 1.3) > 0 ? 1 : -1; shut(t % 2.3 > 2.15); }); shut(false); await during(500, p => { h.y = y - 62 * (1 - p); }, { cut: false, still: 0 }); await step('', stand); },
   async bowl() {
-    h.pose = 'up'; const bite = food && thing(food), held = el.root.querySelector('.held');
+    layer('bowl'); h.pose = 'up'; const bite = food && thing(food), held = el.root.querySelector('.held');
     if (bite) { held.innerHTML = `<g transform="translate(0 -45)">${bite.art}</g>`; const name = bite.name.toLowerCase(); food = null; fillBowl(); say(`is eating the ${name}`); }
     await during(bite ? 5200 : 2600, (p, t) => { if (!bite) { h.dir = Math.sin(t * 3) > 0 ? 1 : -1; return; } hands(-3 + Math.sin(t * 18)); cheeks(1 + .28 * p); held.firstChild.setAttribute('transform', `translate(0 ${-46 + Math.sin(t * 18)}) scale(${1 - p * .75})`); }, { cut: !bite });
     held.innerHTML = ''; hands(0); h.dir = 1;
-    if (bite) { float('♥', h.x, -92); await during(900, () => {}); } cheeks(1);
+    if (bite) { float('♥', h.x, -92); await during(900, () => {}); } cheeks(1); layer('');
   },
   async wash() { h.pose = 'up'; await during(3600, (p, t) => { hands(-20 + Math.sin(t * 11) * 6, Math.sin(t * 5.5) * 8); shut(true); }); hands(0); shut(false); },
   async look() { h.pose = 'up'; await during(3200, (p, t) => { h.dir = t % 2 > 1 ? -1 : 1; shut(t % 1.9 > 1.75); }); h.dir = 1; shut(false); },
@@ -257,7 +298,7 @@ const ACTS = {
 };
 const SAYS = { house: 'is asleep in the house', wash: 'is having a wash', look: 'is looking around', pat: 'likes that', bowl: 'is checking the bowl' };
 async function live() {
-  const me = ++living; let last = '';
+  const me = ++living; let last = ''; layer('');
   // Somewhere sensible to start, in case the cage was left halfway through something
   Object.assign(h, { rot: 0, size: SIZE, pose: 'up', dir: 1, y: floorY(h.floor), x: Math.min(440, Math.max(40, h.x)) });
   try {
@@ -266,13 +307,12 @@ async function live() {
       const asked = !!wish; let to = wish; wish = null;
       if (!to) { const free = ['house', 'wash', 'look', ...THINGS.filter(t => t.at && has(t.id)).flatMap(t => [t.id, t.id])]; do to = food ? 'bowl' : pick(free); while (to === last && free.length > 1 && !food); }
       last = to;
-      const t = thing(to), at = t ? t.at : PLACE[to];
+      const t = thing(to), at = t ? t.from || t.at : PLACE[to];
       if (at) { say('is on the move'); if (!await goTo(at)) continue; }
       else if (!asked && Math.random() < .6) { say('is on the move'); await walk(pick([130, 250, 330])); if (wish) continue; }
       say(t ? t.doing : SAYS[to]);
       await ACTS[to](asked);
       Object.assign(h, { rot: 0, size: SIZE, y: floorY(h.floor) });
-      if (at) h.x = at[1];
     }
   } catch (e) { if (e !== LEFT) throw e; }
 }
@@ -327,7 +367,7 @@ function showCage() {
   if (!$('cageArt')) {
     $('cage').innerHTML = `<h1 id="petTitle"></h1><div class="cageGrid"><div><div id="cageArt"></div><p id="petSay" class="look"></p><div id="petName"></div></div>
       <div class="shopBox"><p id="shopStars" class="msg"></p><div id="shop"></div></div></div>
-      <details><summary>How to earn stars</summary><ul class="soft"><li>Finish a rhythm: 1, and 1 more for tapping on to the last bar</li><li>Find the barlines: 1</li><li>Every two shapes: 1</li>${PLAN.some(x => x[0] === 'ear') ? '<li>Every jump by ear: 1</li>' : ''}<li>Play a phrase, however it went: 3</li><li>Finish the whole daily plan: ${PLAN_BONUS} extra</li></ul><p class="soft">Wrong answers earn the same as right ones. Each activity gives stars for up to twice its daily plan.</p></details>`;
+      <details><summary>How to earn stars</summary><ul class="soft"><li>Finish a rhythm: 1, and 1 more for tapping on to the last bar</li><li>Find the barlines: 1</li><li>Every two shapes: 1</li>${PLAN.some(x => x[0] === 'ear') ? '<li>Every jump by ear: 1</li>' : ''}<li>Play a phrase, however it went: 3</li><li>Finish the whole daily plan: ${PLAN_BONUS} extra</li><li>Every two answers that are spot on: 1 extra</li><li>A phrase the piano hears as spot on: 1 extra</li></ul><p class="soft">Most stars are for trying, and a wrong answer never loses any. Each activity gives stars for up to twice its daily plan.</p></details>`;
     $('cageArt').onclick = e => { const g = e.target.closest('[data-send]'); if (g) send(g.dataset.send); };
     $('shop').onclick = e => { const b = e.target.closest('[data-buy]'); if (b) buy(b.dataset.buy); };
     $('petName').onclick = e => { if (e.target.id === 'rename') paintName(true); };
@@ -336,5 +376,5 @@ function showCage() {
   drawCage(); paintShop(); paintName(); live();
 }
 const leaveCage = () => { living++; };
-return { earn, keptGoing, paintStars, paintPetCard, showCage, leaveCage };
+return { earn, accuracyStars, planBonus, petRules, keptGoing, paintStars, paintPetCard, showCage, leaveCage };
 })();
