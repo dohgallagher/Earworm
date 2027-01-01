@@ -251,41 +251,88 @@ function drawMusic(el, { staves, metre, key = 'C', labels, perLine, noBars, widt
 const rhythmStaves = bars => [{ clef: 'percussion', bars }];
 
 // ---- sound ----
-let AC = null, live = [];
+let AC = null, live = [], out = null;
 function audio() {
   AC = AC || new (window.AudioContext || window.webkitAudioContext)();
   if (AC.state !== 'running') AC.resume();
   return AC;
 }
 function hush() { live.forEach(o => { try { o.stop(); } catch (e) {} }); live = []; }
-function tone(freq, t, dur, vol, type = 'triangle') {
-  const o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.value = freq;
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + .02); live.push(o);
+// Everything goes out through here. Loud chords are rounded off instead of crackling. It adds no delay, which a compressor would.
+function speaker() {
+  if (out && out.context === AC) return out;
+  out = AC.createWaveShaper();
+  out.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = i / 2048 - 1, a = Math.abs(x) * 2; return Math.sign(x) * (a < .7 ? a : .7 + .29 * Math.tanh((a - .7) / .29)); });
+  const half = AC.createGain(); half.gain.value = .5; half.connect(out); out.connect(AC.destination); out.input = half;   // the curve covers sounds up to twice full volume
+  return out;
+}
+// Recorded notes, three semitones apart from C2 to C6, each in its own five seconds of piano.mp3 (see licences/piano.txt)
+const REC = { first: 36, step: 3, count: 17, slot: 5 };
+let rec = null;
+function readPiano(bytes) {
+  const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  return new Promise((yes, no) => { const p = new Off(1, 1, 44100).decodeAudioData(bytes, yes, no); if (p && p.catch) p.catch(no); }).then(buf => {
+    // Browsers add different short silences when they unpack an MP3, so find where each note really begins
+    const d = buf.getChannelData(0), sr = buf.sampleRate;
+    const at = Array.from({ length: REC.count }, (_, i) => {
+      const a = Math.round(i * REC.slot * sr), z = Math.min(d.length, a + Math.round(.3 * sr)); let top = 0, k = a;
+      for (let j = a; j < z; j++) top = Math.max(top, Math.abs(d[j]));
+      while (k < z && Math.abs(d[k]) < top * .15) k++;
+      return Math.max(0, k / sr - .004);
+    });
+    rec = { buf, at };
+  });
+}
+fetch('piano.mp3').then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(readPiano).catch(() => {});   // without it, the plain tone below is used
+const PIANO = 3.8;   // how loud the piano is next to the beat
+// Starts a note and returns what is needed to end it
+function strike(m, t, vol) {
+  const g = AC.createGain(), f = 440 * Math.pow(2, (m - 69) / 12); let o;
+  g.connect(speaker().input);
+  if (rec) {
+    const i = Math.max(0, Math.min(REC.count - 1, Math.round((m - REC.first) / REC.step)));
+    o = AC.createBufferSource(); o.buffer = rec.buf; o.playbackRate.value = Math.pow(2, (m - REC.first - i * REC.step) / 12);
+    g.gain.setValueAtTime(vol * PIANO, t); o.connect(g); o.start(t + .001, rec.at[i], REC.slot - .1);
+  } else {
+    const soft = AC.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.setValueAtTime(Math.min(9000, f * 7), t); soft.frequency.setTargetAtTime(f * 2, t, .35);
+    o = AC.createOscillator(); o.setPeriodicWave(AC.createPeriodicWave(new Float32Array(9), Float32Array.of(0, 1, .55, .3, .22, .1, .07, .03, .03))); o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * PIANO * .35, t + .008); g.gain.setTargetAtTime(0.0001, t + .008, 1.1);
+    o.connect(soft).connect(g); o.start(t); o.stop(t + 8);
+  }
+  live.push(o); return { o, g };
 }
 function piano(m, t, dur, vol = .22) {
-  const f = 440 * Math.pow(2, (m - 69) / 12);
-  tone(f, t, dur + .35, vol); tone(f * 2, t, dur * .6 + .1, vol * .25, 'sine');
+  const { o, g } = strike(m, t, vol);
+  g.gain.setTargetAtTime(0.0001, t + dur, .09); o.stop(t + dur + .7);
 }
 // A piano note that lasts until the function it returns is called
 function pianoDown(m, vol = .18) {
-  const f = 440 * Math.pow(2, (m - 69) / 12), t = AC.currentTime, g = AC.createGain();
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(vol * .15, t + 5);
-  g.connect(AC.destination);
-  const os = [[f, 'triangle', 1], [f * 2, 'sine', .25]].map(([freq, type, v]) => {
-    const o = AC.createOscillator(), h = AC.createGain(); o.type = type; o.frequency.value = freq; h.gain.value = v;
-    o.connect(h).connect(g); o.start(t); o.stop(t + 12); live.push(o); return o;
-  });
-  return () => {
-    const now = AC.currentTime;
-    if (g.gain.cancelAndHoldAtTime) g.gain.cancelAndHoldAtTime(now); else { const v = g.gain.value; g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(v, now); }
-    g.gain.setTargetAtTime(0.0001, now, .07);
-    os.forEach(o => { try { o.stop(now + .5); } catch (e) {} });
-  };
+  const { o, g } = strike(m, AC.currentTime, vol);
+  return () => { const now = AC.currentTime; g.gain.setTargetAtTime(0.0001, now, .07); try { o.stop(now + .5); } catch (e) {} };
 }
-const click = (t, strong) => tone(strong ? 1500 : 950, t, .06, strong ? .4 : .2, 'square');
+// Short knocks, worked out once: a few ringing tones that die away, and a touch of noise for the stick
+// hz, ring: the lowest tone and how long it lasts in seconds. over: the tones above it, as [times higher, how strong]
+const KNOCK = {
+  strong: { hz: 1180, ring: .03, over: [[1.51, .5], [2.63, .2]], noise: .25 }, weak: { hz: 880, ring: .026, over: [[1.51, .45], [2.63, .15]], noise: .2 },
+  low: { hz: 130, ring: .11, over: [[1.6, .6], [2.3, .45], [3.6, .3]], noise: .2 }, high: { hz: 260, ring: .07, over: [[1.6, .6], [2.3, .4], [3.5, .25]], noise: .35 }
+};
+function knock(kind, t, vol) {
+  const k = KNOCK[kind];
+  if (!k.buf || k.buf.sampleRate !== AC.sampleRate) {
+    const sr = AC.sampleRate, n = Math.ceil((k.ring * 7 + .01) * sr), d = new Float32Array(n); let top = 0, hiss = 0, seed = 7;
+    for (let i = 0; i < n; i++) {
+      const s = i / sr - .0055; if (s < 0) continue;      // the old click took this long to swell, so the beat still falls in the same place
+      seed = seed * 16807 % 2147483647; hiss += ((seed / 1073741823.5 - 1) - hiss) * .35;
+      const tones = [[1, 1], ...k.over].reduce((a, [r, v]) => a + v * Math.sin(2 * Math.PI * k.hz * r * s) * Math.exp(-s / k.ring * Math.sqrt(r)), 0);
+      d[i] = Math.min(1, s / .0015) * (tones + k.noise * hiss * 3 * Math.exp(-s / .004)); top = Math.max(top, Math.abs(d[i]));
+    }
+    d.forEach((v, i) => { d[i] = v / top * Math.min(1, (n - i) / sr / .01); });
+    k.buf = AC.createBuffer(1, n, sr); k.buf.getChannelData(0).set(d);
+  }
+  const o = AC.createBufferSource(), g = AC.createGain(); o.buffer = k.buf; g.gain.value = vol;
+  o.connect(g).connect(speaker().input); o.start(t); live.push(o);
+}
+const click = (t, strong) => knock(strong ? 'strong' : 'weak', t, strong ? .35 : .24);
 // How long sound takes to reach the player. Some phones report nonsense, so anything unlikely counts as none.
 const soundDelay = () => AC.outputLatency > 0 && AC.outputLatency < .6 ? AC.outputLatency : 0;
 // An event's time in ms. Some devices stamp piano keys on another clock: then the moment it arrived is used.
