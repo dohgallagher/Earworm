@@ -123,7 +123,7 @@ function outcome(k, o) {
   if (!s || s.seen || ![0, 1, 2].includes(o.r)) return;
   s.seen = true;      // the first try is the reading; repeats are practice
   const log = S.log || [], last = log[log.length - 1], e = { t: Math.max(Date.now(), last ? last.t + 1 : 0), k: s.log || k, g: s.rung, r: o.r };
-  if (o.off >= 0) e.o = Math.round(o.off * 100) / 100;
+  if (typeof o.off === 'number') e.o = Math.round(o.off * 100) / 100;
   if (s.fix) e.f = s.fix; else if (o.r === 0 && !s.log) e.s = revisit(k, s.set, o);
   S.log = [...log, e].slice(-LOG_MAX);
   save();

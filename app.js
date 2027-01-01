@@ -7,6 +7,9 @@ const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() +
 // r: { mark } may carry the result; calling outcome() afterwards does the same
 const done = (k, r) => { const d = S.days[dayKey()] = S.days[dayKey()] || {}; d[k] = (d[k] || 0) + 1; save(); earn(k, d[k]); finished(k); if (r && r.mark != null) outcome(k, { ...r, r: r.mark }); return d[k]; };
 
+// How an exercise went, for choosing what comes next: r is 2 secure, 1 nearly, 0 worth another visit
+const report = (k, o) => { if (typeof outcome === 'function') outcome(k, o); };
+
 // ---- options ----
 const SPEED = [['50', 'Slow'], ['66', 'Steady'], ['84', 'Brisk']];
 const RLEVEL = [['1', 'Crotchets, quavers, minims'], ['2', 'Add dotted notes and rests'], ['s', 'Add simple semiquavers'], ['3', 'Add semiquavers and off-beats']];
@@ -76,38 +79,24 @@ function newTap() { stopRun(); const want = nextSpec('tap') || {}, metre = metre
   $('tapLead').textContent = T.ph ? 'This one is a tune. Hear it in your head as you tap its rhythm.' : 'Count the beats in your head, not the notes. Every bar should last the same time.';
   $('tapOut').textContent = ''; drawTap(); }
 function drawTap() { drawMusic($('tapStave'), T.ph || { staves: rhythmStaves(T.bars), metre: T.metre }); beatsRow('tapBeats', T.metre); }
-// Pair each written note with a tap. Same number: pair in order, so drifting is measured rather than marked wrong.
-function pairTaps(want, got, slack) {
-  if (want.length === got.length) return got.slice();
-  let j = 0;
-  return want.map((w, i) => {
-    let best = -1;
-    for (let k = j; k < got.length; k++) { const d = Math.abs(got[k] - w); if (d < slack && (best < 0 || d < Math.abs(got[best] - w))) best = k; }
-    if (best < 0) return null;
-    j = best + 1; return got[best];
-  });
-}
-function judge(bars, metre, taps, beat) {
-  const m = METRES[metre], tick = beat / m.beat, want = [], firsts = []; let at = 0;
-  bars.forEach(b => { firsts.push(want.length); b.forEach(d => { if (d > 0) want.push(at * tick); at += Math.abs(d); }); });
-  const got = pairTaps(want, taps, beat * .6);
-  const lens = bars.slice(0, -1).map((_, i) => { const a = got[firsts[i]], z = got[firsts[i + 1]]; return a == null || z == null ? null : (z - a) / beat; });
-  return { lens, want: want.length, hit: got.filter(x => x != null).length, extra: taps.length - got.filter(x => x != null).length };
-}
-const amount = d => { const q = Math.round(Math.abs(d) * 4) / 4, w = Math.floor(q), f = { .25: '¼', .5: '½', .75: '¾' }[q - w] || ''; return (w || '') + f + (q > 1 ? ' beats' : ' beat'); };
 function tapResult(r) {
-  const n = METRES[T.metre].n;
   if (!r.taps.length) { $('tapOut').innerHTML = '<p class="msg">No taps came through. Have another go.</p>'; return; }
-  const count = done('tap'), j = judge(T.bars, T.metre, r.taps, r.beat), off = j.lens.map(l => l == null ? null : l - n), bad = off.filter(d => d != null && Math.abs(d) >= .25);
-  const known = off.filter(d => d != null).length, worst = off.reduce((a, d, i) => d != null && (a < 0 || Math.abs(d) > Math.abs(off[a])) ? i : a, -1);
+  const j = Feedback.judgeTaps(T.bars, T.metre, r.taps, r.beat), count = done('tap');
+  report('tap', { r: j.mark, tag: T.metre, off: j.off, level: opt('tap', 'level'), pulse: opt('tap', 'pulse'), bars: T.bars });
   keptGoing(r.taps, j.want, r.barT * (T.bars.length - 1) - r.beat, count);
+  const lost = j.rows.some(x => x.off == null), worst = j.rows.reduce((a, x, i) => x.off != null && (a < 0 || Math.abs(x.off) > Math.abs(j.rows[a].off)) ? i : a, -1), w = j.rows[worst];
   let msg, tip;
-  if (known < off.length) { msg = 'Some bars had no clear beat one.'; tip = 'Aim for a tap right on each “one”, even if the notes in between go astray.'; }
-  else if (!bad.length) { msg = 'Every bar came out even.'; tip = j.hit === j.want && !j.extra ? pulseTip() : 'A note or two went missing or crept in, but you held the beat, which matters more.'; }
-  else { msg = `Bar ${worst + 1} came out about ${amount(off[worst])} ${off[worst] < 0 ? 'short' : 'long'}.`; tip = off[worst] < 0 ? 'Give the longer notes their full count: keep saying the numbers while you wait.' : 'Something held you up there. Say the numbers out loud and let the beat carry you past it.'; }
-  const mine = j.lens.map(l => l == null ? n : Math.max(l, n * .15)), total = a => a.reduce((x, y) => x + y, 0), full = Math.max(total(mine), n * off.length);
-  const seg = (v, lab, c) => `<span class="${c}" style="width:${v / full * 100}%">${lab}</span>`;   // one scale for both rows
-  $('tapOut').innerHTML = `<p class="msg">${msg}</p><p class="soft">${tip}</p><div class="lens"><div>Written<div class="ln">${off.map((_, i) => seg(n, 'Bar ' + (i + 1), '')).join('')}</div></div><div class="me">You<div class="ln">${off.map((d, i) => seg(mine[i], d == null ? '?' : Math.abs(d) < .25 ? 'even' : (d < 0 ? '−' : '+') + amount(d), d == null || Math.abs(d) >= .25 ? 'off' : '')).join('')}</div></div></div>`;
+  if (!j.bad.length) { msg = 'Every bar came out even.'; tip = !j.slips ? pulseTip() : 'A note or two went missing or crept in, but you held the beat, which matters more.'; }
+  else if (w && Math.abs(w.off) >= Feedback.EVEN) {
+    msg = `Bar ${worst + 1} came out about ${Feedback.amount(w.off, T.metre)} ${w.off < 0 ? 'short' : 'long'}.`;
+    tip = Feedback.culprit(w, T.metre) + ' ' + (w.off < 0 ? 'Keep saying the numbers through the longer notes.' : 'Say the numbers out loud and let the beat carry you past it.');
+  } else if (lost) { msg = 'Some bars had no clear beat one.'; tip = 'Aim for a tap right on each “one”, even if the notes in between go astray.'; }
+  $('tapOut').innerHTML = `<p class="msg">${msg}</p><p class="soft">${tip}</p>${Feedback.tapPicture(j, T.metre)}<div class="row"><button id="tapMine">Hear your taps with the beat</button><button id="tapAgain">Same rhythm again</button><button id="tapOn">New rhythm</button></div>`;
+  const { bars, metre } = T, bpm = 60 / r.beat;
+  $('tapMine').onclick = () => Feedback.hearTaps(bars, metre, bpm, r.taps);
+  $('tapAgain').onclick = () => { scrollTo(0, 0); $('tapGo').click(); };
+  $('tapOn').onclick = () => { scrollTo(0, 0); newTap(); };
+  $('tapOut').scrollIntoView({ block: 'nearest' });
 }
 const pulseTip = () => following('tap') ? 'You held the beat from start to finish.' : ({ all: 'Ready for less help? Try the pulse on beat one only.', one: 'Next, try the pulse that goes silent halfway.', fade: 'You kept it going in silence. That’s the beat living in your head.' })[opt('tap', 'pulse')];
 $('tapGo').onclick = () => {
@@ -156,22 +145,32 @@ function drawHunt() {
     const w = Math.min(44, x - prev + 6);
     b.className = 'gap'; b.dataset.i = i; b.style.cssText = `left:${(i % per ? (x + prev) / 2 + 6 : x - 20) - 22}px;top:${row * 92 - 22}px;${w < 44 ? `clip-path:inset(0 ${(44 - w) / 2}px)` : ''}`;
     b.setAttribute('aria-label', 'Barline before note ' + (i + 1)); b.setAttribute('aria-pressed', H.on.has(i));
-    b.onclick = () => { if (H.checked) return; H.on.has(i) ? H.on.delete(i) : H.on.add(i); paintHunt(); };
+    b.onclick = () => { if (H.checked) return; H.on.has(i) ? H.on.delete(i) : H.on.add(i); H.sums = null; paintHunt(); };
     el.append(b);
   });
+  H.spots = notes.map((n, i) => ({ x: n.getAbsoluteX() + dx, row: Math.floor(i / per) }));
   paintHunt();
 }
 const huntKey = () => { let s = 0; return H.bars.slice(0, -1).map(b => s += b.length); };
 function paintHunt() {
   const right = huntKey();
   document.querySelectorAll('.gap').forEach(b => { const i = +b.dataset.i, on = H.on.has(i); b.setAttribute('aria-pressed', on); b.className = 'gap' + (on ? ' on' : '') + (H.checked && right.includes(i) ? ' miss' : '') + (H.checked && on && !right.includes(i) ? ' bad' : ''); });
+  const flat = H.bars.flat(), m = H.metre;
+  if (H.checked) Feedback.markBars($('huntStave'), H.spots, Feedback.segments(flat, right, m), m, H.bars.flatMap(b => Feedback.counts(b, m)), (s, i) => 'Bar ' + (i + 1));
+  else Feedback.markBars($('huntStave'), H.spots, H.sums || [], m, null, s => Feedback.total(s.size, m));
 }
 $('huntGo').onclick = () => {
   if (H.checked) return newHunt();
   if (!H.on.size) { $('huntOut').innerHTML = '<p class="msg">Tap between two notes to add a barline.</p>'; return; }
-  H.checked = true; done('hunt'); paintHunt();
-  const right = huntKey(), ok = H.on.size === right.length && right.every(i => H.on.has(i));
-  $('huntOut').innerHTML = ok ? '<p class="msg">Yes, every bar adds up.</p><p class="soft">Hear it, and count along with the strong beats.</p>' : `<p class="msg">Not quite. The blue lines show where they go.</p><p class="soft">Count up to ${H.metre === '6/8' ? 'six quavers' : METRES[H.metre].n + ' crotchets'}, then start again from one.</p>`;
+  const right = huntKey(), ok = H.on.size === right.length && right.every(i => H.on.has(i)), m = H.metre;
+  if (!ok && !H.tried) {   // show what her own bars add up to, then one more try
+    const sums = H.sums = Feedback.segments(H.bars.flat(), H.on, m), i = sums.findIndex(s => s.size !== Feedback.barSize(m)), need = Feedback.total(Feedback.barSize(m), m);
+    H.tried = true; paintHunt();
+    $('huntOut').innerHTML = i < 0 ? '' : `<p class="msg">Bar ${i + 1} adds up to ${Feedback.total(sums[i].size, m)}. It needs ${need}.</p><p class="soft">${H.on.size !== right.length ? 'There should be two barlines. ' : ''}Move a line by tapping it off and tapping a new place, then check again.</p>`;
+    $('huntGo').textContent = 'Check again'; return;
+  }
+  H.checked = true; done('hunt'); report('hunt', { r: ok ? (H.tried ? 1 : 2) : 0, tag: m, level: opt('hunt', 'level'), bars: H.bars }); paintHunt();
+  $('huntOut').innerHTML = ok ? '<p class="msg">Yes, every bar adds up.</p><p class="soft">Hear it, and say the numbers along with the strong beats.</p>' : '<p class="msg">Here is where they go: the blue lines.</p><p class="soft">Follow the numbers under the notes. Each bar starts again from one.</p>';
   $('huntGo').textContent = 'Next one';
 };
 $('huntHear').onclick = () => hearRhythm(H.bars, H.metre, 66);
@@ -187,7 +186,7 @@ function pianoMessage(e) {
   if (kind !== 0x90 && kind !== 0x80) return;
   const id = e.target.id + ':' + (status & 15) + ':' + note;   // a layered sound can send one key on two channels
   if (kind === 0x90 && speed) {
-    if (![...PN.held.values()].includes(note)) { PN.log.push(note); PN.log = PN.log.slice(-12); }
+    if (![...PN.held.values()].includes(note)) { PN.log.push(note); PN.log = PN.log.slice(-12); if (PN.take) PN.take(note, e.timeStamp); }
     PN.held.set(id, note); PN.heard = true;
   } else PN.held.delete(id);
   if (!$('piano').hidden) paintPiano();
@@ -197,6 +196,7 @@ function listenToPianos() {
   on.forEach(i => { i.onmidimessage = pianoMessage; });
   [...PN.held.keys()].forEach(k => { if (!on.some(i => k.startsWith(i.id + ':'))) PN.held.delete(k); });   // unplugged mid-note
   if (!on.length) PN.heard = false;
+  paintPlayPiano();
   if (!$('piano').hidden) paintPiano();
 }
 async function connectPiano() {
@@ -245,8 +245,8 @@ function drawKeys() {
   $('pnKeys').innerHTML = h;
 }
 $('pnGo').onclick = connectPiano;
-async function showPiano() {
-  paintPiano();
+function showPiano() { paintPiano(); rejoinPiano(); }
+async function rejoinPiano() {
   if (PN.access || !navigator.permissions) return;
   // Already allowed on an earlier visit: connect without another press
   try { if ((await navigator.permissions.query({ name: 'midi' })).state === 'granted') connectPiano(); } catch (e) {}
@@ -288,20 +288,26 @@ function newShape() {
   const s = +opt('sh', 'look'); $('shStave').classList.remove('gone');
   if (s) lookTimer = setTimeout(() => { if (!Q.done) $('shStave').classList.add('gone'); }, s * 1000);
 }
+const shapeWidth = () => Math.min($('shCard').clientWidth - 24, Q.notes.length > 4 ? 480 : 300);
 function drawShape() {
-  drawMusic($('shStave'), { staves: [{ clef: Q.clef, bars: [Q.notes] }], key: Q.key, perLine: 1, width: Math.min($('shCard').clientWidth - 24, Q.notes.length > 4 ? 480 : 300) });
+  const d = drawMusic($('shStave'), { staves: [{ clef: Q.clef, bars: [Q.notes] }], key: Q.key, perLine: 1, width: shapeWidth() });
+  if (Q.done || Q.clue) Feedback.markShape($('shStave'), Q, d, !Q.done);
+  if (Q.said && Q.said !== Q.ans) Feedback.compare($('shCompare'), Q, Q.said, shapeWidth()); else $('shCompare').hidden = true;
   $('shAns').innerHTML = Q.list.map(a => `<button data-a="${a}">${a}</button>`).join('');
   if (Q.done) markShape();
+  $('shClue').hidden = !!(Q.done || Q.clue);
 }
 const hearShape = () => { stopRun(); audio(); hush(); const t = AC.currentTime + .08, g = Q.notes.length > 4 ? .24 : .6; Q.notes.forEach((x, i) => x.p.forEach(p => piano(midi(p, Q.key), t + i * g, g))); };
 function markShape() { [...$('shAns').children].forEach(b => { b.disabled = true; b.classList.toggle('right', b.dataset.a === Q.ans); b.classList.toggle('wrong', b.dataset.a !== Q.ans); b.style.opacity = b.dataset.a === Q.ans ? 1 : ''; }); }
 $('shAns').onclick = e => {
   const b = e.target.closest('button'); if (!b || Q.done) return;
-  Q.done = true; done('shapes'); clearTimeout(lookTimer); $('shStave').classList.remove('gone'); markShape();
   const ok = b.dataset.a === Q.ans;
+  Q.done = true; Q.said = b.dataset.a; done('shapes'); report('shapes', { r: ok ? (Q.asked ? 1 : 2) : 0, tag: Q.kind + ':' + Q.ans, clef: Q.clef, said: Q.said }); clearTimeout(lookTimer); $('shStave').classList.remove('gone'); drawShape();
   $('shOut').innerHTML = `<p class="msg">${ok ? 'Yes: ' : 'This one is: '}${Q.ans.toLowerCase().replace(/^([a-g])([♯♭]? major)/, (m, a, c) => a.toUpperCase() + c)}</p><p class="soft">${Q.why}</p>`;
   $('shNext').hidden = false; $('shNext').focus({ preventScroll: true }); hearShape();
 };
+// A clue marks the pattern without naming it, and brings the notes back if they have gone
+$('shClue').onclick = () => { Q.clue = Q.asked = true; clearTimeout(lookTimer); $('shStave').classList.remove('gone'); drawShape(); };
 $('shNext').onclick = newShape;
 $('shHear').onclick = hearShape;
 
@@ -343,6 +349,8 @@ function drawEar() {
   $('earAns').innerHTML = sing ? '' : E.sizes.map(n => `<button data-n="${n}"${E.heard ? '' : ' disabled'} class="${E.named && n === E.n ? 'right' : ''}">${ordinal(n)}</button>`).join('');
   $('earCard').hidden = !E.named;
   if (E.named) drawMusic($('earStave'), { staves: [{ clef: 'treble', bars: [E.p.map(p => ({ d: 8, p: [p] }))] }], key: E.key, perLine: 1, width: Math.min($('earCard').clientWidth - 24, 300) });
+  $('earSteps').hidden = !(sing ? E.checked : E.named);
+  if (!$('earSteps').hidden) $('earStairs').innerHTML = Feedback.stairs(E);
   $('earSing').hidden = !singing; $('earSingLead').hidden = sing;
   $('earFirst').classList.toggle('big', singing && !E.checked);
   $('earRate').hidden = !E.checked || E.rated;
@@ -354,9 +362,10 @@ $('earAns').onclick = e => {
   const b = e.target.closest('[data-n]'); if (!b) return;
   const n = +b.dataset.n; playJump(n);
   if (E.named) return;   // afterwards the buttons are for comparing
-  E.named = true; done('ear'); drawEar();
+  E.named = true; E.said = n; done('ear'); report('ear', { r: n === E.n ? 2 : 0, tag: (E.up ? 'up:' : 'down:') + E.n, said: n }); drawEar();
   $('earOut').innerHTML = `<p class="msg">${n === E.n ? 'Yes' : 'This one is'}${n === E.n ? ', ' : ' '}${jumpName(E.n, E.up)}.</p><p class="soft">${TUNES[E.up ? 'up' : 'down'][E.n]} ${n === E.n ? 'Tap any size to compare it from the same note.' : `You just heard ${jumpName(n, E.up)}. Tap the sizes to compare them from the same note.`}</p>`;
 };
+$('earWalk').onclick = () => Feedback.walk(E, $('earStairs'));
 $('earFirst').onclick = () => playJump(0);
 $('earCheck').onclick = () => {
   playJump(E.n); if (E.checked) return;
@@ -366,6 +375,7 @@ $('earCheck').onclick = () => {
 $('earRate').onclick = e => {
   const b = e.target.closest('[data-r]'); if (!b) return;
   E.rated = true; drawEar();
+  if (E.kind === 'sing') report('ear', { r: +b.dataset.r, tag: (E.up ? 'up:' : 'down:') + E.n, self: true });
   $('earOut').innerHTML = `<p class="msg">${['Worth another listen.', 'Close is good.', 'You heard it before you sang it.'][b.dataset.r]}</p><p class="soft">${['Try sliding your voice up or down until it meets the second note.', 'Play the first note and try once more, or move on.', 'That is the same skill as playing a tune you have in your head.'][b.dataset.r]}</p>`;
   $('earNext').focus({ preventScroll: true });
 };
@@ -387,6 +397,7 @@ function newPlay() {
 function drawPlay() {
   P.groups = drawMusic($('plStave'), { ...P.ph, labels: P.shapes ? P.ph.labels : null }).groups;
   beatsRow('plBeats', P.ph.metre); $('plShapes').textContent = P.shapes ? 'Hide the shapes' : 'Show the shapes';
+  if (P.showWrong) markNotes();
   paintGoes();
 }
 const goKind = () => P.goes[P.go] || 'alone';
@@ -403,20 +414,82 @@ $('plGo').onclick = () => {
   const van = opt('pl', 'van') === 'on', kind = goKind(), bpm = +opt('pl', 'bpm');
   const reset = () => { $('plShapes').disabled = false; P.groups.forEach(g => g.classList.remove('vanish')); paintGoes(); };
   $('plOut').textContent = ''; $('plShapes').disabled = true;
-  const r = startRun({ metre: P.ph.metre, bars: P.ph.staves[0].bars.length, bpm, pulse: 'all', beatsId: 'plBeats', onstop: reset,
+  if (P.showWrong) { P.showWrong = null; drawPlay(); }
+  const phrase = P, notes = [];
+  const r = startRun({ metre: P.ph.metre, bars: P.ph.staves[0].bars.length, bpm, pulse: 'all', beatsId: 'plBeats', onstop: () => { PN.take = null; reset(); },
     onbar: b => { if (van && b >= 0) P.groups[b].classList.add('vanish'); },
     onend: () => {
-      P.last = kind; P.go++; if (P.go === P.goes.length) done('play');
-      reset();
-      $('plOut').innerHTML = `<p class="msg">How did it go?</p><div class="answers" id="plRate">${(kind === 'with' ? ['Stayed together to the end', 'Drifted, but joined back in', 'Stopped'] : ['Kept going to the end', 'Wobbled, but carried on', 'Stopped']).map((t, i) => `<button data-r="${2 - i}">${t}</button>`).join('')}</div>`;
+      reset(); $('plGo').disabled = true;
+      hearOut(phrase, notes, r, found => {
+        PN.take = null; $('plGo').disabled = false;
+        if (found && kind === 'alone' && !phrase.result) { phrase.measured = true; phrase.result = { r: found.mark, bars: found.bars.flatMap((b, i) => b.lost || !b.notes ? [i] : []) }; }
+        phrase.last = kind; phrase.go++;
+        if (phrase.go === phrase.goes.length) { done('play'); if (phrase.result && typeof outcome === 'function') outcome('play', phrase.result); }
+        if (P !== phrase) return;
+        paintGoes();
+        if (found) showTake(found); else askTake(kind, notes.length);
+      });
     } });
+  if (pianos().length) PN.take = (m, ms) => { const t = heardAt(ms) - r.start; if (t > -r.beat * .5) notes.push({ m, t }); };
   if (kind === 'with') playStaves(P.ph, r.start, r.tick);
   paintGoes();
 };
+// Someone running behind the pulse is still playing when it ends, so listen until they finish or go quiet
+function hearOut(phrase, notes, r, then) {
+  const now = () => heardAt(performance.now()) - r.start, end = now();
+  (function look() {
+    const found = notes.length ? followPhrase(phrase.ph, notes, r.beat) : null, quiet = notes.length ? now() - notes[notes.length - 1].t : Infinity;
+    if (P !== phrase || $('play').hidden || quiet > r.beat * (found && found.finished ? 1 : 2.5) || now() - end > r.barT * 3) then(found);
+    else setTimeout(look, 150);
+  })();
+}
+// No piano, or playing that could not be followed: the player judges instead
+function askTake(kind, some) {
+  $('plOut').innerHTML = (some ? '<p class="soft">I couldn’t match that to the page this time, so you be the judge.</p>' : '') + `<p class="msg">How did it go?</p><div class="answers" id="plRate">${(kind === 'with' ? ['Stayed together to the end', 'Drifted, but joined back in', 'Stopped'] : ['Kept going to the end', 'Wobbled, but carried on', 'Stopped']).map((t, i) => `<button data-r="${2 - i}">${t}</button>`).join('')}</div>`;
+}
+const nextGo = () => P.go >= P.goes.length ? 'Try a new one, or play this once more alone.' : goKind() === 'with' ? 'Now play it again with the app.' : 'Now play it again on your own.';
+// Beat first, then pauses. Notes come last, and only when asked for.
+function showTake(f) {
+  const n = f.bars.length, last = f.bars[n - 1].beat, back = f.pauses.length && last === 'even';
+  const place = p => p.first ? (p.bar ? `before bar ${p.bar + 1}` : 'before you began') : `in bar ${p.bar + 1}, before beat ${p.beat}`;
+  const even = f.bars.filter(b => b.beat === 'even').length, tail = f.bars.filter(b => b.off !== null).pop();
+  const msg = !f.finished ? `You got as far as bar ${f.bars.reduce((a, b, i) => b.beat === 'missing' ? a : i, 0) + 1}.`
+    : f.steady ? 'You kept with the pulse from start to finish.'
+    : back ? 'You lost the pulse for a moment, then found it again.'
+    : f.pauses.length ? 'You kept going to the end, a little behind the pulse.'
+    : tail.off < -.35 ? 'You kept going, but ran ahead of the pulse.' : tail.off > .35 ? 'You kept going, but slipped behind the pulse.' : 'You kept going and ended with the pulse.';
+  const say = f.pauses.slice(0, 2).map(place).join(' and ');
+  const pause = !f.finished ? 'If you get lost, wait for a beat one and jump back in there. ' : say ? `There was a pause ${say}${f.pauses.length > 2 ? ', and a few more' : ''}. ${f.pauses[0].first && f.pauses[0].bar ? 'Look ahead to the next bar while you hold the last note.' : 'Let that note go and join in on the next beat.'} ` : tail.off < -.35 ? 'Listen for the click on each beat one. ' : '';
+  const WORD = { even: 'with the pulse', pause: 'pause', late: 'behind', early: 'ahead', missing: 'not heard' };
+  $('plOut').innerHTML = `<p class="msg">${msg}</p><ol class="took">${f.bars.map((b, i) => `<li class="${b.beat === 'even' ? '' : b.beat === 'missing' ? 'none' : 'off'}"><b>Bar ${i + 1}</b>${WORD[b.beat]}</li>`).join('')}</ol><p class="soft">${pause}${nextGo()}</p><div class="row"><button id="plNotes">Check the notes</button></div>`;
+  $('plNotes').onclick = () => { P.showWrong = f; drawPlay(); $('plNotes').parentNode.outerHTML = notesTold(f); };
+}
+// Bars that were never reached are not wrong notes
+const differed = f => f.wrong.filter(w => f.bars[w.bar].beat !== 'missing');
+function notesTold(f) {
+  const plain = ks => ks.map(k => KEYNAMES[k % 12]).join(', '), MAX = 4;
+  const one = w => `<li>Bar ${w.bar + 1}: ${w.missed ? `${plain(w.want)} was not heard.` : w.octave ? `${plain(w.want)} was right, in a different octave.` : `${plain(w.want)} is written, and ${plain(w.got)} was played.`}</li>`;
+  const whole = f.octave ? `<p class="soft">You played it an octave ${f.octave > 0 ? 'higher' : 'lower'} than written.</p>` : '';
+  const wrong = differed(f);
+  if (!wrong.length) return whole + `<p class="soft">${f.finished && f.bars.every(b => b.beat !== 'missing') ? 'Every written note was there.' : 'The notes you played were right.'}</p>`;
+  return `${whole}<p class="soft">The notes that differed are red on the music.</p><ul class="soft">${wrong.slice(0, MAX).map(one).join('')}${wrong.length > MAX ? `<li>And ${wrong.length - MAX} more.</li>` : ''}</ul>`;
+}
+function markNotes() {
+  differed(P.showWrong).forEach(w => {
+    const all = P.groups[w.bar].querySelectorAll('.vf-stavenote'), skip = P.ph.staves.slice(0, w.stave).reduce((s, x) => s + x.bars[w.bar].length, 0);
+    if (all[skip + w.i]) all[skip + w.i].classList.add('stray');
+  });
+}
+function paintPlayPiano() {
+  const on = pianos().length;
+  $('plPiano').hidden = !on && !navigator.requestMIDIAccess;
+  $('plPiano').firstChild.textContent = on ? 'Listening to your piano.' : 'Got a digital piano and a cable?';
+  $('plPiano').lastElementChild.hidden = !!on;
+}
 $('plOut').onclick = e => {
   const b = e.target.closest('[data-r]'); if (!b) return;
   if (P.last === 'alone' && !P.measured) outcome('play', { r: +b.dataset.r, self: true });   // only the first one counts
-  const next = P.go >= P.goes.length ? 'Try a new one, or play this once more alone.' : goKind() === 'with' ? 'Now play it again with the app.' : 'Now play it again on your own.';
+  const next = nextGo();
   $('plOut').innerHTML = `<p class="msg">${['That tells you something useful.', 'Carrying on is the hard part, and you did it.', 'That’s sight reading.'][b.dataset.r]}</p><p class="soft">${b.dataset.r === '0' ? 'A slower speed can help. ' : ''}${next}</p>`;
 };
 $('plShapes').onclick = () => { P.shapes = !P.shapes; drawPlay(); };
@@ -458,6 +531,8 @@ function go(v) {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 VIEWS.piano = [showPiano];
+const openPlay = VIEWS.play[0];
+VIEWS.play[0] = () => { openPlay(); paintPlayPiano(); rejoinPiano(); };
 const CHANGED = {
   tap: k => { stopRun(); if (k !== 'bpm' && k !== 'pulse') newTap(); }, hunt: newHunt, sh: newShape, ear: newEar,
   pl: k => { stopRun(); if (k !== 'bpm' && k !== 'van') newPlay(); }

@@ -1,7 +1,7 @@
 // The hamster, its cage, and the stars that furnish it. Uses $, S, save, dayKey and PLAN from app.js, and piano() from music.js.
-// Stars are for finishing and keeping going, never for right answers. The hamster is never hungry, sad or lost.
+// Most stars are for trying: finishing and keeping going. A few are for accuracy, and a wrong answer never costs any. The hamster is never hungry, sad or lost.
 // Only the functions named in the return at the foot are visible to app.js.
-const { earn, keptGoing, paintStars, paintPetCard, showCage, leaveCage } = (() => {
+const { earn, accuracyStars, planBonus, petRules, keptGoing, paintStars, paintPetCard, showCage, leaveCage } = (() => {
 const PAY = { tap: 1, hunt: 1, ear: 1, play: 3 };            // stars each time
 const EVERY = { shapes: 2 };                 // one star for every so many
 const PLAN_BONUS = 5, WELCOME = 10;
@@ -17,17 +17,31 @@ const levels = () => 1 + has('level2') + has('level3');
 
 // ---- earning ----
 // Called by done() with today's count for that activity. Each activity pays up to twice its share of the daily plan.
+const paying = (k, n) => n <= 2 * ((PLAN.find(a => a[0] === k) || [])[3] || 3);
 function earn(k, n) {
-  const share = (PLAN.find(p => p[0] === k) || [])[3];
-  let got = 0;
-  if (!share || n <= share * 2) got = EVERY[k] ? +(n % EVERY[k] === 0) : PAY[k] || 1;
-  const d = S.days[dayKey()] || {}, p = pet(), whole = p.bonusDay !== dayKey() && PLAN.every(([a, , , m]) => (d[a] || 0) >= m);
-  if (whole) { p.bonusDay = dayKey(); got += PLAN_BONUS; }
-  addStars(got, whole ? 'The whole plan done' : '');
+  if (paying(k, n)) addStars(EVERY[k] ? +(n % EVERY[k] === 0) : PAY[k] || 1);
+  planBonus();
+}
+// Pays once a day, when today's plan is complete. Safe to call at any time.
+function planBonus() {
+  const d = S.days[dayKey()] || {}, p = pet();
+  if (p.bonusDay === dayKey() || !PLAN.every(([a, , , m]) => (d[a] || 0) >= m)) return;
+  p.bonusDay = dayKey(); addStars(PLAN_BONUS, 'The whole plan done');
+}
+// Called by outcome() with a measured result, after done(). r is 2 for secure, 1 for nearly, 0 for worth revisiting.
+// A secure phrase pays one star; anywhere else, every two secure answers do. Self-ratings never pay, so they can be honest.
+const rated = {};
+function accuracyStars(k, o) {
+  const n = (S.days[dayKey()] || {})[k] || 0, turn = dayKey() + ':' + n, p = pet();
+  if (!n || !o || o.self || rated[k] === turn) return;   // once for each exercise finished
+  rated[k] = turn;
+  if (o.r !== 2 || !paying(k, n)) return;
+  if (k !== 'play') { p.spot = (p.spot || 0) + 1; save(); }
+  if (k === 'play' || p.spot % 2 === 0) addStars(1, 'Spot on');
 }
 // One more for tapping on through to the last bar, whatever the taps were like
 function keptGoing(taps, notes, lastBar, count) {
-  if (taps.length >= notes / 2 && taps[taps.length - 1] >= lastBar && count <= 2 * PLAN.find(p => p[0] === 'tap')[3]) addStars(1, 'You kept going');
+  if (taps.length >= notes / 2 && taps[taps.length - 1] >= lastBar && paying('tap', count)) addStars(1, 'You kept going');
 }
 let toastSum = 0, toastTimer = 0;
 function addStars(n, why) {
@@ -122,6 +136,8 @@ const THINGS = [
   { id: 'strawberry', name: 'Strawberry', cost: 5, treat: true, box: '-16 -16 32 32', art: `<path d="M0 13C-9 8-13-1-10-7-5-11 5-11 10-7 13-1 9 8 0 13z" fill="#e8434f"/><path d="M-9-8 0-4 9-8 3-10 0-15-3-10z" fill="#4da35a"/><g fill="#ffe08a"><circle cx="-5" cy="0" r="1"/><circle cx="4" cy="1" r="1"/><circle cx="0" cy="6" r="1"/></g>` }
 ];
 const thing = id => THINGS.find(t => t.id === id);
+// What a merge of two devices needs to know
+const petRules = { WELCOME, PLAN_BONUS, costOf: id => (thing(id) || { cost: 0 }).cost };
 function lights(w) {
   const cols = ['#ffd34d', '#ff8266', '#8be0c5', '#ffc2da']; let d = 'M0 0', b = '';
   for (let x = 0, i = 0; x < w; x += 40, i++) { d += `Q${x + 20} 26 ${x + 40} 0`; b += `<circle class="bulb b${i % 2}" cx="${x + 20}" cy="18" r="6" fill="${cols[i % 4]}"/>`; }
@@ -327,7 +343,7 @@ function showCage() {
   if (!$('cageArt')) {
     $('cage').innerHTML = `<h1 id="petTitle"></h1><div class="cageGrid"><div><div id="cageArt"></div><p id="petSay" class="look"></p><div id="petName"></div></div>
       <div class="shopBox"><p id="shopStars" class="msg"></p><div id="shop"></div></div></div>
-      <details><summary>How to earn stars</summary><ul class="soft"><li>Finish a rhythm: 1, and 1 more for tapping on to the last bar</li><li>Find the barlines: 1</li><li>Every two shapes: 1</li>${PLAN.some(x => x[0] === 'ear') ? '<li>Every jump by ear: 1</li>' : ''}<li>Play a phrase, however it went: 3</li><li>Finish the whole daily plan: ${PLAN_BONUS} extra</li></ul><p class="soft">Wrong answers earn the same as right ones. Each activity gives stars for up to twice its daily plan.</p></details>`;
+      <details><summary>How to earn stars</summary><ul class="soft"><li>Finish a rhythm: 1, and 1 more for tapping on to the last bar</li><li>Find the barlines: 1</li><li>Every two shapes: 1</li>${PLAN.some(x => x[0] === 'ear') ? '<li>Every jump by ear: 1</li>' : ''}<li>Play a phrase, however it went: 3</li><li>Finish the whole daily plan: ${PLAN_BONUS} extra</li><li>Every two answers that are spot on: 1 extra</li><li>A phrase the piano hears as spot on: 1 extra</li></ul><p class="soft">Most stars are for trying, and a wrong answer never loses any. Each activity gives stars for up to twice its daily plan.</p></details>`;
     $('cageArt').onclick = e => { const g = e.target.closest('[data-send]'); if (g) send(g.dataset.send); };
     $('shop').onclick = e => { const b = e.target.closest('[data-buy]'); if (b) buy(b.dataset.buy); };
     $('petName').onclick = e => { if (e.target.id === 'rename') paintName(true); };
@@ -336,5 +352,5 @@ function showCage() {
   drawCage(); paintShop(); paintName(); live();
 }
 const leaveCage = () => { living++; };
-return { earn, keptGoing, paintStars, paintPetCard, showCage, leaveCage };
+return { earn, accuracyStars, planBonus, petRules, keptGoing, paintStars, paintPetCard, showCage, leaveCage };
 })();

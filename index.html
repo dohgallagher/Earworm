@@ -69,7 +69,8 @@
 <div class="card" id="shCard"><div id="shStave"></div></div>
 <div id="shAns" class="answers"></div>
 <div id="shOut" aria-live="polite"></div>
-<div class="row"><button class="big" id="shNext" hidden>Next</button><button id="shHear">Hear it</button></div>
+<div class="row"><button class="big" id="shNext" hidden>Next</button><button id="shClue">Show a clue</button><button id="shHear">Hear it</button></div>
+<div class="card compare" id="shCompare" hidden></div>
 </section>
 
 <section id="ear" hidden>
@@ -80,6 +81,7 @@
 <div id="earAns" class="answers"></div>
 <div class="card" id="earCard" hidden><div id="earStave"></div></div>
 <div id="earOut" aria-live="polite"></div>
+<div id="earSteps" hidden><div id="earStairs"></div><div class="row"><button id="earWalk">Step through the notes between</button></div></div>
 <div id="earSing" hidden>
 <p id="earSingLead">Now sing it. Take the first note, sing both, then check.</p>
 <div class="row"><button id="earFirst">First note</button><button id="earCheck">Check</button></div>
@@ -96,6 +98,7 @@
 <p class="soft goHow" id="plHow"></p>
 <div class="card"><div id="plStave"></div><div class="beats" id="plBeats"></div></div>
 <p id="plLook" class="look"></p>
+<p class="soft plPiano" id="plPiano" hidden><span></span> <button data-go="piano">Connect piano</button></p>
 <div class="row"><button class="big" id="plGo">Count me in</button><button id="plShapes">Show the shapes</button><button id="plHear">Hear it</button><button id="plNew">New phrase</button></div>
 <div id="plOut" aria-live="polite"></div>
 </section>
@@ -114,7 +117,9 @@
 <script src="vexflow.js"></script>
 <script src="music.js"></script>
 <script src="progress.js"></script>
+<script src="feedback.js"></script>
 <script src="pet.js"></script>
+<script src="listen.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
