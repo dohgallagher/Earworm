@@ -6,7 +6,7 @@ const { syncSoon, showSync } = (() => {
 // The Firebase web config. These values are public; firestore.rules is what protects the data. null turns sharing off.
 const CLOUD = { projectId: 'earworm-259fc', apiKey: 'AIzaSyDc8cb_Hu_nOeBoBWbXtSXxJj3JS7jTbP8' };
 const ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', SIZE = 20;   // no 0, 1, I, L or O, which are easily mixed up. 20 characters is about 99 bits
-const rules = () => typeof petRules === 'object' ? petRules : { WELCOME: 10, PLAN_BONUS: 5, costOf: () => 0 };
+const rules = () => typeof petRules === 'object' ? petRules : { WELCOME: 0, PLAN_BONUS: 5, costOf: () => 0 };
 const clone = x => x === undefined ? x : JSON.parse(JSON.stringify(x));
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const text = x => JSON.stringify(x, (k, v) => isObj(v) ? Object.fromEntries(Object.keys(v).sort().map(n => [n, v[n]])) : v);
@@ -36,11 +36,14 @@ function mix(b, l, r, prefer, path) {
 }
 const practice = s => Object.values(s.days || {}).reduce((n, d) => n + Object.values(d).reduce((a, x) => a + (+x || 0), 0), 0);
 // base is null the first time a device joins: then both saves are added together, and the one with more practice settles differences
+// gen is the time of the last reset. Once devices are linked, a later reset replaces everything from before it.
 function merge(base, l, r) {
-  const b = base || { pet: { name: '', stars: l.pet && r.pet ? rules().WELCOME : 0, own: [], wear: [] } };
+  if (base && (l.gen || 0) !== (r.gen || 0)) return clone((l.gen || 0) > (r.gen || 0) ? l : r);
+  const b = { ...base }; if (!b.pet) b.pet = { name: '', stars: l.pet && r.pet ? rules().WELCOME : 0, own: [], wear: [] };
   const prefer = base ? ((l.at || 0) > (r.at || 0) ? 'l' : 'r') : practice(l) > practice(r) ? 'l' : 'r';
   const out = clone(mix(b, l, r, prefer, '')), bp = b.pet || {}, lp = l.pet, rp = r.pet;
   out.at = Math.max(l.at || 0, r.at || 0);
+  if (l.gen || r.gen) out.gen = Math.max(l.gen || 0, r.gen || 0);
   if (lp && rp && out.pet) {
     const raw = (rp.stars || 0) + (lp.stars || 0) - (bp.stars || 0), had = bp.own || [];
     let back = 0;   // something bought on both devices is paid for once, and the daily bonus is earned once
@@ -161,9 +164,16 @@ function showSync() {
   const on = S.sync;
   $('sync').innerHTML = `<h1>Share between devices</h1>` + (on
     ? `<p class="lead">On the other device, open this page and enter this code. You only do it once.</p><p class="card syCode" id="syCode"></p><p class="soft">Keep a copy of the code somewhere safe. It is private, and it can bring everything back if a device is lost.</p><div class="row"><button id="syNow">Share now</button></div>${on.shared ? '' : `<details><summary>The other device already has a code</summary>${ENTER('Enter that code here')}</details>`}`
-    : `<p class="lead">Keep the same stars, cage and practice on two devices. Nobody needs an account.</p><div class="row"><button class="big" id="syMake">Make a code</button></div>${ENTER('Already have a code from the other device?')}`) + '<p id="syOut" role="status"></p>';
+    : `<p class="lead">Keep the same stars, cage and practice on two devices. Nobody needs an account.</p><div class="row"><button class="big" id="syMake">Make a code</button></div>${ENTER('Already have a code from the other device?')}`) + '<p id="syOut" role="status"></p>'
+    + `<details class="syReset"><summary>Start again from nothing</summary><p>This clears every star, the cage, all practice and the settings, ${on ? 'on every device that shares this code' : 'on this device'}. It can’t be undone.</p><form id="rsForm"><label for="rsIn">Type RESET to confirm</label><span><input id="rsIn" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="rsGo" disabled>Clear everything</button></span></form></details>`;
   if (on) $('syCode').textContent = pretty(on.code);
   $('syOut').textContent = on ? status : '';
+}
+// The link to other devices is kept, so they are cleared too when they next share
+function reset() {
+  const { sync } = S;
+  replace({ opts: {}, days: {}, gen: Math.max(Date.now(), (S.gen || 0) + 1), at: Date.now(), ...(sync && { sync }) }); store();
+  location.hash = ''; location.reload();
 }
 async function start(code, joining) {
   if (busy) return;
@@ -186,8 +196,12 @@ if (!CLOUD || !window.isSecureContext) return { syncSoon, showSync: () => { $('s
 const here = id => document.getElementById(id);   // this runs before app.js has defined $
 here('syncLink').hidden = false;
 here('sync').addEventListener('click', e => { if (e.target.id === 'syMake') start(newCode()); if (e.target.id === 'syNow') sync(); });
+const sure = () => clean($('rsIn').value) === 'RESET';
+here('sync').addEventListener('input', e => { if (e.target.id === 'rsIn') $('rsGo').disabled = !sure(); });
 here('sync').addEventListener('submit', e => {
-  e.preventDefault(); const c = clean($('syIn').value);
+  e.preventDefault();
+  if (e.target.id === 'rsForm') { if (sure()) reset(); return; }
+  const c = clean($('syIn').value);
   if (S.sync && c === S.sync.code) return tell('That is this device’s own code. Enter it on the other device.');
   if (c.length !== SIZE) return tell(`The code has ${SIZE} letters and numbers. This one has ${c.length}.`);
   start(c, true);
@@ -196,6 +210,6 @@ addEventListener('online', sync);
 document.addEventListener('visibilitychange', sync);   // send when leaving, fetch when coming back
 // Another tab on this device has saved: use its copy, so that an old tab can't undo it
 addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; try { replace(JSON.parse(e.newValue)); repaint(); } catch (x) {} });
-setTimeout(sync, 0);
+addEventListener('load', sync);   // once app.js has run
 return { syncSoon, showSync };
 })();
