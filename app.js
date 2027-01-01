@@ -498,7 +498,17 @@ function paintGoes() {
   $('plHow').textContent = GOTEXT[goKind()][1];
   $('plGo').textContent = run ? 'Stop' : over ? 'Once more alone' : 'Count me in';
   $('plGo').classList.toggle('big', !over || !!run); $('plNew').classList.toggle('big', over && !run);
+  paintCount();
   $('plHear').hidden = !P.go;   // reading comes first: no hearing the tune before the first go
+}
+// Says whether this phrase has counted yet, and how many of today's are done
+function paintCount() {
+  const row = PLAN.find(x => x[0] === 'play'), n = (S.days[dayKey()] || {}).play || 0, el = $('plCount');
+  el.hidden = !row; if (!row) return;
+  const share = row[3], all = n >= share;
+  el.classList.toggle('f', !!P.go);
+  el.textContent = P.go ? `This phrase has counted. ${all ? (n > share ? `That’s ${n} today, more than your ${share}.` : `That’s all ${share} for today.`) : `${n} of ${share} done today.`}`
+    : all ? `Today’s ${share} phrases are done. This one is extra.` : `Phrase ${n + 1} of ${share} today. It counts once you reach the end.`;
 }
 $('plGo').onclick = () => {
   if (run) return stopRun();
@@ -514,7 +524,10 @@ $('plGo').onclick = () => {
         PN.take = null; $('plGo').disabled = false;
         if (found && kind === 'alone' && !phrase.result) { phrase.measured = true; phrase.result = { r: found.mark, bars: found.bars.flatMap((b, i) => b.lost || !b.notes ? [i] : []) }; }
         phrase.last = kind; phrase.go++;
-        if (phrase.go === phrase.goes.length) { done('play'); if (phrase.result && typeof outcome === 'function') outcome('play', phrase.result); }
+        // One complete go counts as a phrase. Later goes are worth having, but are not needed for the day's share.
+        if (phrase.go === 1) phrase.nth = done('play');
+        if (phrase.go === phrase.goes.length) secondGo(phrase.nth);
+        if (phrase.result && !phrase.sent) { phrase.sent = true; outcome('play', phrase.result); }
         if (P !== phrase) return;
         paintGoes();
         if (found) showTake(found); else askTake(kind, notes.length);
@@ -543,7 +556,7 @@ function hearOut(phrase, notes, r, then) {
 function askTake(kind, some) {
   $('plOut').innerHTML = (some ? '<p class="soft">I couldn’t match that to the page this time, so you be the judge.</p>' : '') + `<p class="msg">How did it go?</p><div class="answers" id="plRate">${(kind === 'with' ? ['Stayed together to the end', 'Drifted, but joined back in', 'Stopped'] : ['Kept going to the end', 'Wobbled, but carried on', 'Stopped']).map((t, i) => `<button data-r="${2 - i}">${t}</button>`).join('')}</div>`;
 }
-const nextGo = () => P.go >= P.goes.length ? 'Try a new one, or play this once more alone.' : goKind() === 'with' ? 'Now play it again with the app.' : 'Now play it again on your own.';
+const nextGo = () => P.go >= P.goes.length ? 'Try a new one, or play this once more alone.' : `Play it again ${goKind() === 'with' ? 'with the app' : 'on your own'}${paying('play', P.nth) ? ' for 1 more star' : ''}, or choose a new phrase.`;
 const barOne = () => P.ph.upbeat ? 0 : 1;   // bars are counted from the first full one
 // Beat first, then pauses. Notes come last, and only when asked for.
 function showTake(f) {
@@ -601,6 +614,7 @@ const nextUp = () => { const d = S.days[dayKey()] || {}; return PLAN.find(([k, ,
 function paintOnward(k) {
   const row = PLAN.find(x => x[0] === k), el = $('onward'); el.hidden = !row; if (!row) return;
   const n = (S.days[dayKey()] || {})[k] || 0, nx = nextUp();
+  el.hidden = k === 'play' && n < row[3];   // Play says this for itself
   $(OPTOF[k] + 'Opts').before(el);
   el.innerHTML = `<p class="soft">${n < row[3] ? `${n} of ${row[3]} today` : nx ? 'That’s today’s share of these.' : 'That’s everything for today.'}</p>` + (n < row[3] ? '' : `<button data-go="${nx ? nx[0] : 'today'}">${nx ? 'On to: ' + nx[1].toLowerCase() : 'Finish'}</button>`);
 }

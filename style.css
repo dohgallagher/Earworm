@@ -73,6 +73,7 @@ select{background:var(--deep);color:#fff;font-size:16px;padding:6px 10px}
 .goes li::before{content:counter(go) ". "}.goes li.f::before{content:"✓ "}
 .goes [aria-current]{color:var(--ink);font-weight:600;border-color:var(--sun)}
 .goHow{margin:6px 0 0}
+.count{margin:10px 0 0;color:var(--soft)}.count.f{color:var(--ink);font-weight:600}.count.f::before{content:"✓ ";color:var(--sun)}
 #huntStave{position:relative}
 .gap{position:absolute;min-height:0;width:44px;height:112px;border:0;padding:0;background:none}
 .gap::after{content:"";position:absolute;left:20px;top:32px;height:42px;width:4px;border-radius:2px;background:#cfe0e4}

@@ -1,8 +1,8 @@
 // The hamster, its cage, and the stars that furnish it. Uses $, S, save, dayKey and PLAN from app.js, and piano() from music.js.
 // Most stars are for trying: finishing and keeping going. A few are for accuracy, and a wrong answer never costs any. The hamster is never hungry, sad or lost.
 // Only the functions named in the return at the foot are visible to app.js.
-const { earn, accuracyStars, planBonus, petRules, keptGoing, paintStars, paintPetCard, showCage, leaveCage } = (() => {
-const PAY = { tap: 1, hunt: 1, ear: 1, beat: 1, play: 3 };            // stars each time
+const { earn, accuracyStars, planBonus, petRules, keptGoing, secondGo, paying, paintStars, paintPetCard, showCage, leaveCage } = (() => {
+const PAY = { tap: 1, hunt: 1, ear: 1, beat: 1, play: 2 };            // stars each time
 const EVERY = { shapes: 2 };                 // one star for every so many
 const PLAN_BONUS = 5, WELCOME = 0;
 const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -42,6 +42,8 @@ function accuracyStars(k, o) {
 function keptGoing(taps, notes, lastBar, count) {
   if (taps.length >= notes / 2 && taps[taps.length - 1] >= lastBar && paying('tap', count)) addStars(1, 'You kept going');
 }
+// A phrase counts after one go. Playing it again with the app, or whatever goes are left, pays one more. count: which phrase of the day it was
+const secondGo = count => { if (paying('play', count)) addStars(1, 'Played it again'); };
 let toastSum = 0, toastTimer = 0;
 function addStars(n, why) {
   if (!n) return;
@@ -494,7 +496,7 @@ function showCage() {
   if (!$('cageArt')) {
     $('cage').innerHTML = `<h1 id="petTitle"></h1><div class="cageGrid"><div><div id="cageArt"></div><div id="places" class="chips"></div><p id="petSay" class="look"></p><div id="petName"></div></div>
       <div class="shopBox"><p id="shopStars" class="msg"></p><div id="shelves" class="chips" role="group" aria-label="What to look at"></div><div id="shop"></div></div></div>
-      <details><summary>How to earn stars</summary><ul class="soft"><li>Finish a rhythm: 1, and 1 more for tapping on to the last bar</li><li>Find the barlines: 1</li><li>Every two shapes: 1</li><li>Every jump by ear: 1</li><li>Feel the beat: 1</li><li>Play a phrase, however it went: 3</li><li>Finish the whole daily plan: ${PLAN_BONUS} extra</li><li>Every two answers that are spot on: 1 extra</li><li>A phrase the piano hears as spot on: 1 extra</li></ul><p class="soft">Most stars are for trying, and a wrong answer never loses any. Each activity gives stars for up to twice its daily plan.</p></details>`;
+      <details><summary>How to earn stars</summary><ul class="soft"><li>Finish a rhythm: 1, and 1 more for tapping on to the last bar</li><li>Find the barlines: 1</li><li>Every two shapes: 1</li><li>Every jump by ear: 1</li><li>Feel the beat: 1</li><li>Play a phrase to the end, however it went: 2, and 1 more for playing it again</li><li>Finish the whole daily plan: ${PLAN_BONUS} extra</li><li>Every two answers that are spot on: 1 extra</li><li>A phrase the piano hears as spot on: 1 extra</li></ul><p class="soft">Most stars are for trying, and a wrong answer never loses any. Each activity gives stars for up to twice its daily plan.</p></details>`;
     $('cageArt').onclick = e => { const g = e.target.closest('[data-send]'); if (g) send(g.dataset.send); };
     $('shop').onclick = e => { const b = e.target.closest('[data-buy]'); if (b) buy(b.dataset.buy); };
     $('shelves').onclick = e => { const b = e.target.closest('[data-shelf]'); if (b) { shelf = b.dataset.shelf; paintShop(); $('shelves').querySelector('[aria-pressed=true]').focus({ preventScroll: true }); } };
@@ -506,5 +508,5 @@ function showCage() {
   drawCage(); paintShop(); paintName(); paintPlace(); live();
 }
 const leaveCage = () => { living++; };
-return { earn, accuracyStars, planBonus, petRules, keptGoing, paintStars, paintPetCard, showCage, leaveCage };
+return { earn, accuracyStars, planBonus, petRules, keptGoing, secondGo, paying, paintStars, paintPetCard, showCage, leaveCage };
 })();
