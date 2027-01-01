@@ -42,9 +42,13 @@ select{background:var(--deep);color:#fff;font-size:16px;padding:6px 10px}
 .lens .me span{background:var(--sun);color:#1b2a2e}.lens .me .off{background:var(--coral)}
 .answers{margin-top:14px;display:flex;flex-wrap:wrap;gap:10px}
 .answers button{flex:1 1 90px;background:var(--deep)}
-.answers .pic{background:#fff;flex:1 1 150px;padding:4px}
 .answers .right{border-color:var(--sun);box-shadow:0 0 0 3px var(--sun)}.answers .wrong{opacity:.5}
 .look{margin:0;color:var(--soft)}
+.goes{list-style:none;counter-reset:go;display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0 0;padding:0;color:var(--soft)}
+.goes li{counter-increment:go;border-bottom:3px solid transparent;padding-bottom:2px}
+.goes li::before{content:counter(go) ". "}.goes li.f::before{content:"✓ "}
+.goes [aria-current]{color:var(--ink);font-weight:600;border-color:var(--sun)}
+.goHow{margin:6px 0 0}
 #huntStave{position:relative}
 .gap{position:absolute;min-height:0;width:44px;height:112px;border:0;padding:0;background:none}
 .gap::after{content:"";position:absolute;left:20px;top:32px;height:42px;width:4px;border-radius:2px;background:#cfe0e4}
