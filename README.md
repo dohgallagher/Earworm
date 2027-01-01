@@ -2,15 +2,17 @@
 
 Five-minute piano sight-reading practice, aimed at roughly Grade 3 to 4. Works in any modern browser and installs to the home screen on Android and ChromeOS.
 
-- **Tap the rhythm**: tap against a pulse that can fade away, then see each bar drawn against the written notes, measured from the player's own beat one.
+- **Tap the rhythm**: tap against a pulse that can fade away, then see each bar drawn against the written notes, measured from the player's own beat one. The counting can be shown under the notes.
 - **Find the barlines**: add the missing barlines using the time signature. A first miss shows what each bar adds up to, then there is a second try.
-- **Spot the shape**: intervals, chord inversions, scale or arpeggio, and chord names. The pattern is marked on the stave after answering, or before it as a clue.
+- **Spot the shape**: intervals, chord inversions, scale or arpeggio, and chord names. The pattern is marked on the stave after answering, or before it as a clue, with a rule for working it out.
 - **Jumps by ear**: hear an interval, name it, then sing it back and check.
 - **Play a phrase**: read a new four-bar phrase at the piano while the bars vanish behind you: first alone with just the pulse, then with the app playing along. The order is a setting, and lives in `GOES` in `app.js`.
 
 Most stars are for finishing and keeping going, with a few for accuracy. Stars buy toys, floors, treats and outfits for a cartoon hamster, which can be watched in its cage.
 
 Each activity follows its own steps, from about Grade 1 to Grade 4, based on ABRSM's 2027-28 piano sight-reading requirements. The steps are the `STEPS` table in `progress.js`. Each day starts with something comfortable, then revisits something that was hard, then works on the newest step. Help, such as notes that stay on the page, is taken away only once a step is secure. Two or three good days move an activity on; two hard days in a row ease it back. Levels can also be chosen by hand. **No piano today** swaps the phrases for tapping tunes, and still makes a full day. The progress page shows days practised, and compares earlier and later results on the same step.
+
+It opens from a saved copy on the device, so it works without a signal after the first visit. A new version is fetched in the background: it shows at once if nothing has been touched yet, and otherwise at the next opening. Any new file must be added to `FILES` in `sw.js`.
 
 Plain HTML, CSS and JavaScript with no build step. `music.js` makes and draws the music and plays sound; `app.js` runs the activities; `progress.js` chooses what comes next and remembers results; `feedback.js` draws what is shown after an answer; `pet.js` and `pet.css` are the hamster, its cage and the stars. Serve with GitHub Pages from the root of `main`.
 

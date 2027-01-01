@@ -178,18 +178,20 @@ function vexNotes(list, clef, rhythmOnly, key = 'C') {
     return sn;
   });
 }
-// staves: [{clef, bars:[[{d,p}|{d,rest}]]}]. Returns {groups: one SVG group per bar, notes: VexFlow notes per bar, height}
-function drawMusic(el, { staves, metre, key = 'C', labels, perLine, noBars, width, upbeat }) {
+// staves: [{clef, bars:[[{d,p}|{d,rest}]]}]. Returns {groups: one SVG group per bar, notes: VexFlow notes per bar, lineOf: the line each bar is on,
+// sysH: the height of a line, scale: screen pixels for each of those}
+function drawMusic(el, { staves, metre, key = 'C', labels, perLine, noBars, width, upbeat, small }) {
   el.textContent = '';
-  const W = Math.floor(width || el.clientWidth || 340), nb = staves[0].bars.length;
+  const room = Math.floor(width || el.clientWidth || 340), W = small ? Math.round(room * 1.2) : room, nb = staves[0].bars.length;
   const busy = Math.max(...staves[0].bars.map(b => b.length)), L = staves.length > 1 ? 20 : 6;
-  perLine = perLine || (W < 560 ? (busy > 6 ? 1 : 2) : busy > 8 ? 2 : 4);
+  perLine = perLine || (room < 560 ? (busy > 6 ? 1 : 2) : busy > 8 ? 2 : 4);
   const rhythmOnly = staves[0].clef === 'percussion';
-  const gap = rhythmOnly ? 92 : 112, sysH = gap * staves.length + (labels ? 26 : 0) + (rhythmOnly ? 0 : 14),
-    extra = upbeat ? 1 : 0, lines = Math.ceil((nb - extra) / perLine), wide = b => extra && !b ? .4 : 1, held = staves.map(() => null);   // an upbeat shares the first line
+  // Two staves sit closer together, so that more of a long phrase is in view at once
+  const gap = rhythmOnly ? 92 : staves.length > 1 ? 96 : 112, sysH = gap * staves.length + (labels ? 26 : 0) + (rhythmOnly ? 0 : 14),
+    fewer = perLine > 2 ? 2 : 1, extra = upbeat ? 1 : 0, lines = Math.ceil((nb - extra) / perLine), wide = b => extra && !b ? .4 : 1, held = staves.map(() => null);   // an upbeat shares the first line
   const r = new VF.Renderer(el, VF.Renderer.Backends.SVG);
   r.resize(W, sysH * lines + 14);
-  const ctx = r.getContext(), groups = [], all = [];
+  const ctx = r.getContext(), groups = [], all = [], lineOf = []; let tight = false;
   const svg = el.querySelector('svg'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Music, ' + (metre || '') + (rhythmOnly ? '' : ' ' + keyName(key)));
   for (let l = 0; l < lines; l++) {
     const first = l ? l * perLine + extra : 0, after = Math.min((l + 1) * perLine + extra, nb), y = l * sysH + (rhythmOnly ? -8 : 4);
@@ -228,7 +230,8 @@ function drawMusic(el, { staves, metre, key = 'C', labels, perLine, noBars, widt
         if (n.tie) tie(j ? o.ns[j - 1] : i ? held[k] : null, o.ns[j]);      // at the start of a line, only the end of the curve shows
         if (j === o.ns.length - 1) { held[k] = o.ns[j]; if (b === after - 1 && next && next[0].tie) tie(o.ns[j], null); }
       }));
-      ctx.closeGroup();
+      ctx.closeGroup(); lineOf.push(l);
+      tight = tight || voices.some(o => o.ns[o.ns.length - 1].getNoteHeadEndX() > x + w - 5);
       all.push(voices[0].ns);
       if (labels) {
         const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -240,7 +243,10 @@ function drawMusic(el, { staves, metre, key = 'C', labels, perLine, noBars, widt
       }
     }
   }
-  return { groups, notes: all, perLine };
+  // Notes have run into the next barline: draw it a little smaller, or failing that with fewer bars on each line
+  if (tight && !noBars && !(small && perLine === 1)) return drawMusic(el, { staves, metre, key, labels, perLine: small ? fewer : perLine, width: room, upbeat, small: !small });
+  if (small) { svg.setAttribute('viewBox', `0 0 ${W} ${sysH * lines + 14}`); svg.style.width = room + 'px'; svg.style.height = (sysH * lines + 14) / 1.2 + 'px'; }
+  return { groups, notes: all, perLine, lineOf, sysH, scale: small ? 1 / 1.2 : 1 };
 }
 const rhythmStaves = bars => [{ clef: 'percussion', bars }];
 
