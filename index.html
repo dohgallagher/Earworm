@@ -15,16 +15,15 @@
 <header><button id="home" class="logo" data-go="today">Earworm</button>
 <button id="starBtn" data-go="cage">★</button>
 <nav id="nav" aria-label="Activities">
-<button data-go="tap">Tap</button><button data-go="hunt">Barlines</button><button data-go="shapes">Shapes</button><button data-go="ear">Ear</button><button data-go="play">Play</button>
+<button data-go="tap">Tap</button><button data-go="hunt">Barlines</button><button data-go="shapes">Shapes</button><button data-go="ear">Ear</button><button data-go="beat">Beat</button><button data-go="play">Play</button>
 </nav></header>
 <main>
 
 <section id="today">
 <h1>Five minutes, any order</h1>
-<div class="card" id="homeStave" aria-hidden="true"></div>
 <p id="news" class="news" hidden></p>
-<div id="plan"></div>
 <button class="big" id="next">Start</button>
+<div id="plan"></div>
 <button id="noPiano">No piano today</button>
 <button id="petCard" data-go="cage"></button>
 <p class="soft" id="days"></p>
@@ -48,60 +47,76 @@
 <section id="tap" hidden>
 <h1>Tap the rhythm</h1>
 <p class="lead" id="tapLead">Count the beats in your head, not the notes. Every bar should last the same time.</p>
-<div class="opts" id="tapOpts"></div>
-<div class="card"><div id="tapStave"></div><div class="beats" id="tapBeats"></div></div>
+<button class="aside" id="tapCount">Show the counting</button>
+<div class="card"><div id="tapStave"></div></div>
+<div class="dock"><div class="beats" id="tapBeats"></div>
 <button class="pad" id="pad">Tap here or press space</button>
-<div class="row"><button class="big" id="tapGo">Count me in</button><button id="tapHear">Hear it</button><button id="tapNew">New rhythm</button></div>
+<div class="row"><button class="big" id="tapGo">Count me in</button><button id="tapHear">Hear it</button><button id="tapNew">New rhythm</button></div></div>
 <div id="tapOut" aria-live="polite"></div>
+<div class="opts" id="tapOpts"></div>
 </section>
 
 <section id="hunt" hidden>
 <h1>Where do the barlines go?</h1>
 <p class="lead" id="huntAsk"></p>
-<div class="opts" id="huntOpts"></div>
 <div class="card"><div id="huntStave"></div></div>
 <div class="row"><button class="big" id="huntGo">Check</button><button id="huntHear">Hear it</button></div>
 <div id="huntOut" aria-live="polite"></div>
+<div class="opts" id="huntOpts"></div>
 </section>
 
 <section id="shapes" hidden>
 <h1 id="shAsk">Spot the shape</h1>
-<div class="opts" id="shOpts"></div>
 <div class="card" id="shCard"><div id="shStave"></div></div>
 <div id="shAns" class="answers"></div>
 <div id="shOut" aria-live="polite"></div>
 <div class="row"><button class="big" id="shNext" hidden>Next</button><button id="shClue">Show a clue</button><button id="shHear">Hear it</button></div>
 <div class="card compare" id="shCompare" hidden></div>
+<div class="opts" id="shOpts"></div>
 </section>
 
 <section id="ear" hidden>
 <h1 id="earAsk">How big is the jump?</h1>
 <p class="lead" id="earLead"></p>
-<div class="opts" id="earOpts"></div>
 <div class="row"><button class="big" id="earHear">Hear the jump</button></div>
 <div id="earAns" class="answers"></div>
-<div class="card" id="earCard" hidden><div id="earStave"></div></div>
 <div id="earOut" aria-live="polite"></div>
-<div id="earSteps" hidden><div id="earStairs"></div><div class="row"><button id="earWalk">Step through the notes between</button></div></div>
 <div id="earSing" hidden>
 <p id="earSingLead">Now sing it. Take the first note, sing both, then check.</p>
 <div class="row"><button id="earFirst">First note</button><button id="earCheck">Check</button></div>
 <div class="answers" id="earRate" hidden><button data-r="2">Matched it</button><button data-r="1">Close</button><button data-r="0">Not this time</button></div>
 </div>
 <div class="row"><button id="earNext" hidden>Next</button></div>
+<div class="card" id="earCard" hidden><div id="earStave"></div></div>
+<div id="earSteps" hidden><div id="earStairs"></div><div class="row"><button id="earWalk">Step through the notes between</button></div></div>
+<div class="opts" id="earOpts"></div>
+</section>
+
+<section id="beat" hidden>
+<h1>Feel the beat</h1>
+<p class="lead" id="btLead"></p>
+<button class="pad" id="btPad">Tap here or press space</button>
+<div class="row"><button class="big" id="btGo">Start the tune</button><button id="btClue" hidden>Hear the strong beats</button></div>
+<div id="btAsk" hidden><p class="msg">How are the beats grouped?</p><div class="answers" id="btAns"></div></div>
+<div id="btOut" aria-live="polite"></div>
+<div class="row" id="btAfter" hidden><button class="big" id="btNext">Next</button><button id="btWith">Hear it with the beat</button></div>
+<div class="card" id="btCard" hidden><div id="btStave"></div><div class="beats" id="btBeats"></div></div>
+<div class="opts" id="btOpts"></div>
 </section>
 
 <section id="play" hidden>
 <h1>Play it, don’t stop</h1>
 <p class="lead">Wrong notes don’t matter. Keep the beat and reach the end.</p>
-<div class="opts" id="plOpts"></div>
 <ol class="goes" id="plGoes"></ol>
 <p class="soft goHow" id="plHow"></p>
-<div class="card"><div id="plStave"></div><div class="beats" id="plBeats"></div></div>
 <p id="plLook" class="look"></p>
-<p class="soft plPiano" id="plPiano" hidden><span></span> <button data-go="piano">Connect piano</button></p>
-<div class="row"><button class="big" id="plGo">Count me in</button><button id="plShapes">Show the shapes</button><button id="plHear">Hear it</button><button id="plNew">New phrase</button></div>
+<button class="aside" id="plShapes">Show the shapes</button>
+<div class="card"><div id="plStave"></div></div>
+<div class="dock"><div class="beats" id="plBeats"></div>
+<div class="row"><button class="big" id="plGo">Count me in</button><button id="plHear">Hear it</button><button id="plNew">New phrase</button></div></div>
 <div id="plOut" aria-live="polite"></div>
+<p class="soft plPiano" id="plPiano" hidden><span></span> <button data-go="piano">Connect piano</button></p>
+<div class="opts" id="plOpts"></div>
 </section>
 
 <section id="progress" hidden>
@@ -110,6 +125,8 @@
 <p class="lead">You move on after going well on a few different days. Until then, the tricky things come back.</p>
 <div id="prList"></div>
 </section>
+
+<div id="onward" hidden></div>
 
 <section id="cage" hidden></section>
 
@@ -123,6 +140,7 @@
 <script src="feedback.js"></script>
 <script src="pet.js"></script>
 <script src="listen.js"></script>
+<script src="beat.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>
 </body>

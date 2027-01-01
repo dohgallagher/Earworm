@@ -30,6 +30,11 @@ const STEPS = {
     [0, '2nd, 3rd, 5th, octave', { size: '1' }],
     [0, '4ths and 6ths join in', { size: '2' }],
     [0, '7ths join in', { size: '3' }]] },
+  // ABRSM's aural tests ask for two or three time from Grade 1, and four time from Grade 3
+  beat: { stages: [{ do: 'all' }, { do: 'one' }, { do: 'drop' }], help: ['tapping every beat', 'tapping only the strong beats', 'accompaniment stops halfway'], steps: [
+    [1, 'Two time or three time', { level: '1' }],
+    [3, 'Four time joins in', { level: '2' }],
+    [4, '6/8 joins in', { level: '3' }]] },
   play: { stages: [{ van: 'off' }, { van: 'on' }], help: ['notes stay', 'notes vanish as you play'], steps: [
     [1, 'One hand, five-finger position', { level: '1', metre: SIMPLE, key: G1KEYS, hands: ['right', 'left'], five: true }],
     [1, 'First minor keys', { level: '1', metre: SIMPLE, key: ['C', 'G', 'F', 'Am', 'Dm', 'Am', 'Dm'], hands: ['right', 'left'], five: true }],
@@ -42,7 +47,7 @@ const STEPS = {
     [4, 'Upbeats', { level: ['2', 's'], metre: [...SIMPLE, '6/8'], key: G3KEYS, hands: 'both', lh: ['two', 'move'], bars: 8, upbeat: true }],
     [4, 'Notes from outside the key', { level: ['2', 's'], metre: [...SIMPLE, '6/8'], key: G3KEYS, hands: 'both', lh: ['two', 'move'], bars: 8, chrom: true, ties: [true, false, false], upbeat: [true, false] }]] }
 };
-const OPTOF = { tap: 'tap', hunt: 'hunt', shapes: 'sh', ear: 'ear', play: 'pl' };   // activity to its name in the settings
+const OPTOF = { tap: 'tap', hunt: 'hunt', shapes: 'sh', ear: 'ear', beat: 'bt', play: 'pl' };   // activity to its name in the settings
 const ACTOF = Object.fromEntries(Object.entries(OPTOF).map(([k, m]) => [m, k]));
 const following = k => S.opts[OPTOF[k] + 'auto'] !== 'off';
 const topRung = k => STEPS[k].steps.length * STEPS[k].stages.length - 1;
@@ -88,11 +93,18 @@ function dueAgain(k) {
 
 // ---- today's plan ----
 const noPiano = () => S.nopiano === dayKey();
+// Jumps by ear and Feel the beat take turns: today has whichever was done longer ago, unless only the other has been started
+function earOrBeat() {
+  const last = k => Object.keys(S.days).filter(d => d < dayKey() && S.days[d][k] > 0).sort().pop() || '', d = S.days[dayKey()] || {};
+  if (!d.ear !== !d.beat) return d.ear ? 'ear' : 'beat';
+  return last('ear') < last('beat') ? 'ear' : 'beat';
+}
 // PLAN keeps the same array, with today's counts put into it
 function setPlan() {
   const before = Object.keys(S.days).filter(d => d < dayKey()).sort().pop(), missed = !!before && !(S.days[before].play > 0);
   PLAN.splice(0, PLAN.length, ...BASEPLAN.map(x => x.slice()));
-  const row = k => PLAN.find(x => x[0] === k);
+  const row = k => PLAN.find(x => x[0] === k), off = earOrBeat() === 'ear' ? 'beat' : 'ear';
+  PLAN.splice(PLAN.indexOf(row(off)), 1);
   if (noPiano()) { row('tap')[3] = 5; row('tap')[2] = 'The last two are tunes from your phrases'; PLAN.splice(PLAN.indexOf(row('play')), 1); }
   else if (missed) { row('play')[3] = 3; row('tap')[3] = 2; }      // one extra phrase after time away from the piano, never a backlog
 }
@@ -137,6 +149,7 @@ function outcome(k, o) {
 // The part of an exercise worth meeting again
 function revisit(k, set, o) {
   if (k === 'tap' || k === 'hunt') return { metre: set.metre, level: set.level };
+  if (k === 'beat') return { metre: o.tag };
   if (k === 'play') return { metre: set.metre, level: set.level, key: set.key, hands: set.hands };
   const [a, b] = String(o.tag || '').split(':');
   if (k === 'shapes') return b ? { kind: a, ans: b } : { kind: set.kind };
@@ -144,7 +157,7 @@ function revisit(k, set, o) {
 }
 
 // ---- settings: follow the steps, or choose by hand ----
-const STILL = { tap: ['bpm'], hunt: [], sh: ['clef'], ear: ['kind'], pl: ['goes', 'bpm'] };   // settings that stay open while following
+const STILL = { tap: ['bpm'], hunt: [], sh: ['clef'], ear: ['kind'], bt: [], pl: ['goes', 'bpm'] };   // settings that stay open while following
 function stepOpts(m) {
   const k = ACTOF[m], on = following(k), sel = (id, lab, list, v) => `<label>${lab}<select id="${m}-${id}">${list.map(([x, t]) => `<option value="${x}"${String(x) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   return sel('auto', 'Level', [['on', 'Moves on with me'], ['off', 'I’ll choose']], on ? 'on' : 'off') +

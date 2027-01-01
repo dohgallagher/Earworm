@@ -1,6 +1,6 @@
 #starBtn{border-color:transparent;background:#17596a;color:var(--sun);font-weight:650;padding:6px 14px;white-space:nowrap}
 #starBtn[aria-current]{background:var(--sun);color:#1b2a2e}
-#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--sun);color:#1b2a2e;font-weight:650;padding:10px 20px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:5;white-space:nowrap}
+#toast{position:fixed;left:50%;top:8px;transform:translate(-50%,-20px);background:var(--sun);color:#1b2a2e;font-weight:650;padding:10px 20px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:5;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #petCard{display:flex;align-items:center;gap:14px;width:100%;margin-top:12px;text-align:left;background:var(--deep);border-color:var(--deep);padding:6px 16px}
 #petCard:hover{border-color:var(--sun)}
@@ -33,7 +33,7 @@
 details{margin-top:20px}summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0}details ul{margin:0;padding-left:20px}
 @media(max-width:700px){.cageGrid{grid-template-columns:minmax(0,1fr)}.cageGrid>div:first-child{position:static}}
 @media(max-width:520px){header .logo{flex:1 1 auto}header nav{order:3}}
-@media(min-width:521px){header nav{margin-left:auto}#starBtn{order:3}}
+@media(min-width:521px){header nav{margin-left:auto}#starBtn{order:3}#toast{left:auto;right:max(16px,calc(50vw - 410px));top:70px;transform:translateY(-20px)}#toast.on{transform:none}}
 @media(prefers-reduced-motion:reduce){.float,.bulb{animation:none}}
 /* The address ends in #section, so browsers scroll to it on opening: leave room for the header */
 section{scroll-margin-top:240px}
