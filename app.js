@@ -381,7 +381,7 @@ function drawShape() {
   if (Q.done) markShape();
   $('shClue').hidden = !!(Q.done || Q.clue);
 }
-const hearShape = () => { stopRun(); audio(); hush(); const t = AC.currentTime + .08, g = Q.notes.length > 4 ? .24 : .6; Q.notes.forEach((x, i) => x.p.forEach(p => piano(midi(p, Q.key), t + i * g, g))); };
+const hearShape = () => { stopRun(); audio(); hush(); const t = AC.currentTime + .08, g = Q.notes.length > 4 ? .24 : .6; Q.notes.forEach((x, i) => x.p.forEach(p => piano(midi(p, Q.key), t + i * g, g, .22 / Math.sqrt(x.p.length)))); };
 function markShape() { [...$('shAns').children].forEach(b => { b.disabled = true; b.classList.toggle('right', b.dataset.a === Q.ans); b.classList.toggle('wrong', b.dataset.a !== Q.ans); b.style.opacity = b.dataset.a === Q.ans ? 1 : ''; }); }
 $('shAns').onclick = e => {
   const b = e.target.closest('button'); if (!b || Q.done) return;

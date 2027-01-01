@@ -391,7 +391,7 @@ const ACTS = {
   },
   async drums(asked) {
     const y = h.y; let i = -1; await step('drums', () => { h.pose = 'up'; h.y = y - 12; });
-    if (asked) { audio(); hush(); for (let k = 0; k < 16; k++) click(AC.currentTime + .1 + k * .3, k % 4 === 0); }
+    if (asked) { audio(); hush(); for (let k = 0; k < 16; k++) knock(k % 4 ? 'high' : 'low', AC.currentTime + .1 + k * .3, k % 4 ? .35 : .6); }
     await during(5000, (p, t) => { const k = Math.floor((t - .1) / .3); if (k > i && k < 16) { i = k; if (k % 2 === 0) float('♪', k % 4 ? 290 : 190, y - 66); } hands(4 - Math.abs(Math.sin(t * 10.47)) * 10, Math.sin(t * 10.47) * 12); });
     hands(0); await step('', stand);
   },

@@ -25,4 +25,6 @@ Progress stays in the browser's localStorage (`earworm-v1`) on each device. Noth
 
 A day's practice can be split: everything but Play a phrase on a phone, then the phrases on any linked device. Practice done with no signal is kept on that device and shared the next time Earworm is open there with a signal; the first page says which it is.
 
-Uses [VexFlow](https://github.com/0xfe/vexflow) 4.2.5 (MIT) and the Lexend typeface (SIL Open Font License).
+The piano is recorded: `piano.mp3` holds 17 notes, and the code in `music.js` stretches them to fill the gaps. If it can't be read, a plain tone is used instead. The beat and the drums are made in code.
+
+Uses [VexFlow](https://github.com/0xfe/vexflow) 4.2.5 (MIT) and the Lexend typeface (SIL Open Font License), and notes from the Salamander Grand Piano by Alexander Holm ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), shortened and evened out in loudness.

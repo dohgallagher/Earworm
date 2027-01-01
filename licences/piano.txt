@@ -1,0 +1,11 @@
+piano.mp3
+
+Notes from the Salamander Grand Piano V3, recorded by Alexander Holm.
+Source: https://archive.org/details/SalamanderGrandPianoV3
+(taken from the npm package @audio-samples/piano-mp3-velocity10, version 1.0.5)
+
+Licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0):
+https://creativecommons.org/licenses/by/3.0/
+
+Changes made: 17 notes chosen from C2 to C6, mixed to mono, shortened to under
+five seconds each with a fade, evened out in loudness, and joined into one MP3.
