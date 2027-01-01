@@ -22,10 +22,13 @@
 <section id="today">
 <h1>Five minutes, any order</h1>
 <div class="card" id="homeStave" aria-hidden="true"></div>
+<p id="news" class="news" hidden></p>
 <div id="plan"></div>
 <button class="big" id="next">Start</button>
+<button id="noPiano">No piano today</button>
 <button id="petCard" data-go="cage"></button>
 <p class="soft" id="days"></p>
+<button id="progLink" data-go="progress">See your progress</button>
 <button id="pianoLink" data-go="piano">Connect piano</button>
 </section>
 
@@ -43,7 +46,7 @@
 
 <section id="tap" hidden>
 <h1>Tap the rhythm</h1>
-<p class="lead">Count the beats in your head, not the notes. Every bar should last the same time.</p>
+<p class="lead" id="tapLead">Count the beats in your head, not the notes. Every bar should last the same time.</p>
 <div class="opts" id="tapOpts"></div>
 <div class="card"><div id="tapStave"></div><div class="beats" id="tapBeats"></div></div>
 <button class="pad" id="pad">Tap here or press space</button>
@@ -97,12 +100,20 @@
 <div id="plOut" aria-live="polite"></div>
 </section>
 
+<section id="progress" hidden>
+<h1>How it’s going</h1>
+<div id="prDays" class="prDays"></div>
+<p class="lead">You move on after going well on a few different days. Until then, the tricky things come back.</p>
+<div id="prList"></div>
+</section>
+
 <section id="cage" hidden></section>
 
 </main>
 <div id="toast" role="status"></div>
 <script src="vexflow.js"></script>
 <script src="music.js"></script>
+<script src="progress.js"></script>
 <script src="pet.js"></script>
 <script src="app.js"></script>
 </body>

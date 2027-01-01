@@ -10,7 +10,9 @@ Five-minute piano sight-reading practice, aimed at roughly Grade 3 to 4. Works i
 
 Finishing and keeping going earns stars, whatever the answers were. Stars buy toys, floors, treats and outfits for a cartoon hamster, which can be watched in its cage.
 
-Plain HTML, CSS and JavaScript with no build step. `music.js` makes and draws the music and plays sound; `app.js` runs the activities; `pet.js` and `pet.css` are the hamster, its cage and the stars. Serve with GitHub Pages from the root of `main`.
+Each activity follows its own steps, from about Grade 1 to Grade 4, based on ABRSM's 2027-28 piano sight-reading requirements. The steps are the `STEPS` table in `progress.js`. Each day starts with something comfortable, then revisits something that was hard, then works on the newest step. Help, such as notes that stay on the page, is taken away only once a step is secure. Two or three good days move an activity on; two hard days in a row ease it back. Levels can also be chosen by hand. **No piano today** swaps the phrases for tapping tunes, and still makes a full day. The progress page shows days practised, and compares earlier and later results on the same step.
+
+Plain HTML, CSS and JavaScript with no build step. `music.js` makes and draws the music and plays sound; `app.js` runs the activities; `progress.js` chooses what comes next and remembers results; `pet.js` and `pet.css` are the hamster, its cage and the stars. Serve with GitHub Pages from the root of `main`.
 
 **Connect piano**, at the foot of the first page, shows each note from a digital piano plugged in by USB. It uses Web MIDI, so it needs Chrome or Edge, a secure (https) address and the player's permission.
 

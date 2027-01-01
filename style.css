@@ -34,7 +34,7 @@ select{background:var(--deep);color:#fff;font-size:16px;padding:6px 10px}
 #plan b{display:block;font-weight:600}#plan small{font-size:14px;color:var(--soft)}
 .dots{display:flex;gap:5px;flex-wrap:wrap;justify-content:end;max-width:90px;flex:none}
 .dots i{width:12px;height:12px;border-radius:50%;border:2px solid #5f95a2}.dots i.f{background:var(--sun);border-color:var(--sun)}
-#next{margin-top:16px;width:100%}
+#next{margin-top:16px;width:100%}#noPiano{width:100%;margin:10px 0}
 .msg{font-size:18px;font-weight:600;margin:14px 0 6px}
 .lens{display:grid;gap:10px;margin:12px 0}
 .lens div.ln{display:flex;height:42px}
@@ -56,7 +56,15 @@ select{background:var(--deep);color:#fff;font-size:16px;padding:6px 10px}
 .gap.miss::after{background:#1c7d93;box-shadow:0 0 0 3px #9fd6e2}.gap.bad::after{opacity:.35}
 .vanish{opacity:0;transition:opacity .15s}
 #shStave.gone{visibility:hidden}
-#pianoLink{width:100%}
+#pianoLink,#progLink{width:100%}#progLink{margin-bottom:10px}
+.news{margin:0 0 12px;border-left:4px solid var(--sun);padding:4px 12px}
+.prDays{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;margin:10px 0 18px}.prDays>div:last-child{flex:1 1 240px}
+.month{display:grid;grid-template-columns:repeat(7,26px);gap:7px;justify-items:center}
+.month b{font-size:13px;font-weight:500;color:var(--soft)}
+.month i{width:24px;height:24px;border-radius:50%;background:var(--deep)}.month i.f{background:var(--sun)}
+.month i.now{outline:2px solid var(--soft);outline-offset:2px}.month i.later{opacity:.35}
+.prog{background:var(--deep);border-radius:16px;padding:14px 16px;margin:10px 0}.prog h2{font-size:18px;margin:0 0 8px}.prog p{margin:8px 0 0}
+.rungs{display:flex;gap:5px}.rungs i{flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--sun) var(--f),#2b6472 var(--f))}
 .pnNow{margin:0;min-height:1.3em;text-align:center;font-size:clamp(36px,11vw,64px);font-weight:650;line-height:1.3;white-space:pre-wrap}
 .pnLog{margin:10px 4px 0;text-align:center;min-height:3em}
 .keys{position:relative;height:84px;margin:8px 4px 0}

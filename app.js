@@ -4,24 +4,27 @@ let S = { opts: {}, days: {} };
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('barline-v1')) || {}); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const done = k => { const d = S.days[dayKey()] = S.days[dayKey()] || {}; d[k] = (d[k] || 0) + 1; save(); earn(k, d[k]); return d[k]; };
+// r: { mark } may carry the result; calling outcome() afterwards does the same
+const done = (k, r) => { const d = S.days[dayKey()] = S.days[dayKey()] || {}; d[k] = (d[k] || 0) + 1; save(); earn(k, d[k]); finished(k); if (r && r.mark != null) outcome(k, { ...r, r: r.mark }); return d[k]; };
 
 // ---- options ----
 const SPEED = [['50', 'Slow'], ['66', 'Steady'], ['84', 'Brisk']];
-const RLEVEL = [['1', 'Crotchets, quavers, minims'], ['2', 'Add dotted notes and rests'], ['3', 'Add semiquavers and off-beats']];
-const METRE = [['mix', 'Mixed'], ['2/4', '2/4'], ['3/4', '3/4'], ['4/4', '4/4'], ['6/8', '6/8']];
+const RLEVEL = [['1', 'Crotchets, quavers, minims'], ['2', 'Add dotted notes and rests'], ['s', 'Add simple semiquavers'], ['3', 'Add semiquavers and off-beats']];
+const METRE = [['mix', 'Mixed'], ['2/4', '2/4'], ['3/4', '3/4'], ['4/4', '4/4'], ['3/8', '3/8'], ['6/8', '6/8']];
 const OPTS = {
   tap: [['metre', 'Time', METRE], ['level', 'Notes', RLEVEL], ['bpm', 'Speed', SPEED], ['pulse', 'Pulse', [['all', 'Every beat'], ['one', 'Beat one only'], ['fade', 'Goes silent halfway']]]],
   hunt: [['metre', 'Time', METRE], ['level', 'Notes', RLEVEL]],
   sh: [['kind', 'Practise', [['int', 'Intervals'], ['inv', 'Chord shapes'], ['line', 'Scale or arpeggio?'], ['name', 'Name the chord']]], ['clef', 'Clef', [['both', 'Both'], ['treble', 'Treble'], ['bass', 'Bass']]], ['look', 'Look for', [['0', 'As long as you like'], ['3', '3 seconds'], ['1', '1 second']]]],
   ear: [['kind', 'Practise', [['both', 'Name it, then sing it'], ['name', 'Just name it'], ['sing', 'Sing it from the notes']]], ['size', 'Jumps', [['1', '2nd, 3rd, 5th, octave'], ['2', 'Add 4ths and 6ths'], ['3', 'Add 7ths']]], ['dir', 'Direction', [['up', 'Up'], ['down', 'Down'], ['mix', 'Mixed']]]],
-  pl: [['goes', 'Goes', [['aw', 'Alone, then with the app'], ['wa', 'With the app, then alone'], ['a', 'Alone only']]], ['hands', 'Hands', [['right', 'Right'], ['left', 'Left'], ['both', 'Together']]], ['metre', 'Time', METRE], ['level', 'Notes', RLEVEL], ['key', 'Key', [['mix', 'Mixed'], ...Object.keys(KEYS).map(k => [k, keyName(k)])]], ['bpm', 'Speed', SPEED], ['van', 'Bars', [['on', 'Vanish as you play'], ['off', 'Stay visible']]]]
+  pl: [['goes', 'Goes', [['aw', 'Alone, then with the app'], ['wa', 'With the app, then alone'], ['a', 'Alone only']]], ['hands', 'Hands', [['right', 'Right'], ['left', 'Left'], ['both', 'Together']]], ['metre', 'Time', METRE], ['level', 'Notes', RLEVEL], ['key', 'Key', [['mix', 'Mixed'], ...Object.keys(KEYS).map(k => [k, keyName(k)])]], ['bpm', 'Speed', SPEED], ['van', 'Bars', [['off', 'Stay visible'], ['on', 'Vanish as you play']]]]
 };
 const FIRST = { bpm: '66', level: '1' };
-const opt = (m, k) => { const [, , list] = OPTS[m].find(o => o[0] === k), v = S.opts[m + k]; return list.some(x => x[0] === v) ? v : FIRST[k] || list[0][0]; };
+// While an activity follows the steps, its exercise's own settings win over the saved ones
+const opt = (m, k) => { const at = SPEC[ACTOF[m]]; if (at && k in at.set) return at.set[k]; const [, , list] = OPTS[m].find(o => o[0] === k), v = S.opts[m + k]; return list.some(x => x[0] === v) ? v : FIRST[k] || list[0][0]; };
 function showOpts(m, changed) {
-  $(m + 'Opts').innerHTML = OPTS[m].map(([k, lab, list]) => `<label>${lab}<select id="${m}-${k}">${list.map(([v, t]) => `<option value="${v}"${opt(m, k) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('');
-  $(m + 'Opts').onchange = e => { const k = e.target.id.split('-')[1]; S.opts[m + k] = e.target.value; save(); changed(k); };
+  const open = following(ACTOF[m]) ? OPTS[m].filter(o => STILL[m].includes(o[0])) : OPTS[m];
+  $(m + 'Opts').innerHTML = stepOpts(m) + open.map(([k, lab, list]) => `<label>${lab}<select id="${m}-${k}">${list.map(([v, t]) => `<option value="${v}"${opt(m, k) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('');
+  $(m + 'Opts').onchange = e => { const k = e.target.id.split('-')[1]; if (k === 'step') setStep(m, e.target.value); else S.opts[m + k] = e.target.value; save(); changed(k); if (k === 'auto') { showOpts(m, changed); $(m + '-auto').focus(); } };
 }
 const metreOf = m => { const v = opt(m, 'metre'); return v === 'mix' ? pick(opt(m, 'level') === '1' ? ['2/4', '3/4', '4/4'] : ['2/4', '3/4', '4/4', '6/8']) : v; };
 
@@ -59,13 +62,20 @@ function hearStaves(ph, bpm) {
   playStaves(ph, AC.currentTime + .15, 60 / bpm / METRES[ph.metre].beat);
 }
 function playStaves(ph, t0, tick) {
-  ph.staves.forEach((s, k) => { let t = t0; s.bars.flat().forEach(x => { if (!x.rest) x.p.forEach(p => piano(midi(p, ph.key), t, x.d * tick * .9, k ? .11 : .2)); t += x.d * tick; }); });
+  ph.staves.forEach((s, k) => { let t = t0; s.bars.flat().forEach(x => { if (!x.rest) noteMidis(x, ph.key).forEach(p => piano(p, t, x.d * tick * .9, k ? .11 : .2)); t += x.d * tick; }); });
 }
 
 // ---- tap the rhythm ----
 let T = null;
-function newTap() { stopRun(); const metre = metreOf('tap'); T = { metre, bars: makeRhythm(metre, +opt('tap', 'level')) }; $('tapOut').textContent = ''; drawTap(); }
-function drawTap() { drawMusic($('tapStave'), { staves: rhythmStaves(T.bars), metre: T.metre }); beatsRow('tapBeats', T.metre); }
+function newTap() { stopRun(); const want = nextSpec('tap') || {}, metre = metreOf('tap');
+  T = { metre, bars: makeRhythm(metre, opt('tap', 'level')) };
+  if (want.tune) {      // no piano today: a tune to read, one hand, tapping its rhythm
+    const { hands } = want.tune, ph = makePhrase({ ...want.tune, hands: hands === 'both' ? 'right' : hands, bars: 4 });
+    T.ph = { ...ph, labels: null }; T.bars = ph.staves[0].bars.map(b => b.map(x => x.rest ? -x.d : x.d));
+  }
+  $('tapLead').textContent = T.ph ? 'This one is a tune. Hear it in your head as you tap its rhythm.' : 'Count the beats in your head, not the notes. Every bar should last the same time.';
+  $('tapOut').textContent = ''; drawTap(); }
+function drawTap() { drawMusic($('tapStave'), T.ph || { staves: rhythmStaves(T.bars), metre: T.metre }); beatsRow('tapBeats', T.metre); }
 // Pair each written note with a tap. Same number: pair in order, so drifting is measured rather than marked wrong.
 function pairTaps(want, got, slack) {
   if (want.length === got.length) return got.slice();
@@ -99,7 +109,7 @@ function tapResult(r) {
   const seg = (v, lab, c) => `<span class="${c}" style="width:${v / full * 100}%">${lab}</span>`;   // one scale for both rows
   $('tapOut').innerHTML = `<p class="msg">${msg}</p><p class="soft">${tip}</p><div class="lens"><div>Written<div class="ln">${off.map((_, i) => seg(n, 'Bar ' + (i + 1), '')).join('')}</div></div><div class="me">You<div class="ln">${off.map((d, i) => seg(mine[i], d == null ? '?' : Math.abs(d) < .25 ? 'even' : (d < 0 ? '−' : '+') + amount(d), d == null || Math.abs(d) >= .25 ? 'off' : '')).join('')}</div></div></div>`;
 }
-const pulseTip = () => ({ all: 'Ready for less help? Try the pulse on beat one only.', one: 'Next, try the pulse that goes silent halfway.', fade: 'You kept it going in silence. That’s the beat living in your head.' })[opt('tap', 'pulse')];
+const pulseTip = () => following('tap') ? 'You held the beat from start to finish.' : ({ all: 'Ready for less help? Try the pulse on beat one only.', one: 'Next, try the pulse that goes silent halfway.', fade: 'You kept it going in silence. That’s the beat living in your head.' })[opt('tap', 'pulse')];
 $('tapGo').onclick = () => {
   if (run) return stopRun();
   $('tapOut').textContent = ''; $('tapGo').textContent = 'Stop';
@@ -120,16 +130,17 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); if (!e.repeat) tapped(e);
 });
 document.addEventListener('keyup', e => { if (e.code === 'Space' && run && !$('tap').hidden) e.preventDefault(); });
-$('tapHear').onclick = () => hearRhythm(T.bars, T.metre, +opt('tap', 'bpm'));
+$('tapHear').onclick = () => T.ph ? hearStaves(T.ph, +opt('tap', 'bpm')) : hearRhythm(T.bars, T.metre, +opt('tap', 'bpm'));
 $('tapNew').onclick = newTap;
 
 // ---- find the barlines ----
 let H = null;
 function newHunt() {
   stopRun(); hush();
-  const metre = metreOf('hunt'), bars = makeRhythm(metre, +opt('hunt', 'level'), 4).slice(0, 3);
+  nextSpec('hunt');
+  const metre = metreOf('hunt'), bars = makeRhythm(metre, opt('hunt', 'level'), 4).slice(0, 3);
   H = { metre, bars, on: new Set(), checked: false };
-  $('huntAsk').textContent = `The time signature is ${metre}: ${metre === '6/8' ? 'two dotted-crotchet beats' : METRES[metre].n + ' crotchet beats'} in every bar. Tap to add the two missing barlines.`;
+  $('huntAsk').textContent = `The time signature is ${metre}: ${metre === '6/8' ? 'two dotted-crotchet beats' : METRES[metre].n + ` ${METRES[metre].word} beats`} in every bar. Tap to add the two missing barlines.`;
   $('huntOut').textContent = ''; $('huntGo').textContent = 'Check'; drawHunt();
 }
 function drawHunt() {
@@ -246,14 +257,15 @@ let Q = null, lookTimer = 0;
 const INV = ['Root position', 'First inversion', 'Second inversion'], INVP = [[0, 2, 4], [0, 2, 5], [0, 3, 5]];
 function newShape() {
   stopRun(); hush(); clearTimeout(lookTimer);
+  const want = nextSpec('shapes') || {}, sizes = want.sizes || [2, 3, 4, 5, 6, 7, 8]; let tries = 0;
   const kind = opt('sh', 'kind'), clef = opt('sh', 'clef') === 'both' ? pick(['treble', 'bass']) : opt('sh', 'clef'), lo = clef === 'treble' ? 29 : 17;
   const base = lo + Math.floor(Math.random() * 6), old = Q && Q.sig; let q;
   do {
     q = { kind, clef, key: 'C' };
     if (kind === 'int') {
-      const n = 2 + Math.floor(Math.random() * 7), up = Math.random() < .7, two = Math.random() < .35, p = [base, base + n - 1];
+      const n = pick(sizes), up = Math.random() < .7, two = Math.random() < .35, p = [base, base + n - 1];
       q.notes = two ? [{ d: 8, p }] : (up ? p : p.slice().reverse()).map(x => ({ d: 4, p: [x] }));
-      q.ans = ordinal(n); q.list = [2, 3, 4, 5, 6, 7, 8].map(ordinal); q.ask = 'How big is the jump?';
+      q.ans = ordinal(n); q.list = sizes.map(ordinal); q.ask = 'How big is the jump?';
       q.why = n === 8 ? 'An octave goes from a line to a space, eight letter names apart.' : n % 2 ? `A ${q.ans} goes line to line or space to space.` : `A ${q.ans} goes from a line to a space, or a space to a line.`;
     } else if (kind === 'inv') {
       const i = Math.floor(Math.random() * 3); q.notes = [{ d: 8, p: INVP[i].map(x => base + x) }]; q.ans = INV[i]; q.list = INV; q.ask = 'Which chord shape?';
@@ -270,7 +282,7 @@ function newShape() {
       q.why = `${[p, p + 2, p + 4].map(x => noteName(x, q.key)).join(', ')}, ${INV[inv].toLowerCase()}.`;
     }
     q.sig = JSON.stringify([q.ans, q.notes, q.clef]);
-  } while (q.sig === old);
+  } while (q.sig === old || (want.ans && q.ans !== want.ans && ++tries < 200));
   Q = q; drawShape();
   $('shAsk').textContent = q.ask; $('shOut').textContent = ''; $('shNext').hidden = true;
   const s = +opt('sh', 'look'); $('shStave').classList.remove('gone');
@@ -306,11 +318,12 @@ const TUNES = {
 const jumpName = (n, up) => (n === 8 ? 'an octave ' : `a ${ordinal(n)} `) + (up ? 'up' : 'down');
 function newEar() {
   stopRun(); hush();
+  const want = nextSpec('ear') || {};
   const kind = opt('ear', 'kind'), sizes = SIZES[opt('ear', 'size')], dir = opt('ear', 'dir'), old = E && E.sig; let e;
   do {
-    const n = pick(sizes), up = dir === 'mix' ? Math.random() < .5 : dir === 'up', [key, low] = pick(KEYNOTES.filter(k => k[1] + n - 1 <= TOP)), high = low + n - 1;
+    const n = sizes.includes(want.jump) ? want.jump : pick(sizes), up = dir === 'mix' ? Math.random() < .5 : dir === 'up', [key, low] = pick(KEYNOTES.filter(k => k[1] + n - 1 <= TOP)), high = low + n - 1;
     e = { kind, sizes, n, up, key, p: up ? [low, high] : [high, low], sig: [n, up].join() };
-  } while (e.sig === old);
+  } while (e.sig === old && !want.jump);
   E = Object.assign(e, { heard: false, named: kind === 'sing', checked: false, rated: false });
   $('earOut').textContent = ''; drawEar();
 }
@@ -365,10 +378,10 @@ const GOTEXT = { alone: ['On your own', 'Just the pulse, no tune.'], with: ['Wit
 let P = null;
 function newPlay() {
   stopRun(); hush();
-  const k = opt('pl', 'key');
-  P = { ph: makePhrase({ metre: metreOf('pl'), level: +opt('pl', 'level'), key: k === 'mix' ? pick(Object.keys(KEYS)) : k, hands: opt('pl', 'hands') }), shapes: false, go: 0, goes: GOES[opt('pl', 'goes')] };
+  const want = nextSpec('play') || {}, k = opt('pl', 'key');
+  P = { ph: makePhrase({ ...want, metre: metreOf('pl'), level: opt('pl', 'level'), key: k === 'mix' ? pick(Object.keys(KEYS)) : k, hands: opt('pl', 'hands') }), shapes: false, go: 0, goes: GOES[opt('pl', 'goes')] };
   $('plOut').textContent = ''; drawPlay();
-  const sig = { C: 'no sharps or flats', G: 'F♯', F: 'B♭', D: 'F♯ and C♯', Bb: 'B♭ and E♭' }[P.ph.key];
+  const sig = keySig(P.ph.key).join(', ') || 'no sharps or flats';
   $('plLook').textContent = `Look first: ${keyName(P.ph.key)} (${sig}), ${P.ph.metre}. Find your starting notes, then look for steps, jumps and chord shapes.`;
 }
 function drawPlay() {
@@ -390,10 +403,10 @@ $('plGo').onclick = () => {
   const van = opt('pl', 'van') === 'on', kind = goKind(), bpm = +opt('pl', 'bpm');
   const reset = () => { $('plShapes').disabled = false; P.groups.forEach(g => g.classList.remove('vanish')); paintGoes(); };
   $('plOut').textContent = ''; $('plShapes').disabled = true;
-  const r = startRun({ metre: P.ph.metre, bars: 4, bpm, pulse: 'all', beatsId: 'plBeats', onstop: reset,
+  const r = startRun({ metre: P.ph.metre, bars: P.ph.staves[0].bars.length, bpm, pulse: 'all', beatsId: 'plBeats', onstop: reset,
     onbar: b => { if (van && b >= 0) P.groups[b].classList.add('vanish'); },
     onend: () => {
-      P.go++; if (P.go === P.goes.length) done('play');
+      P.last = kind; P.go++; if (P.go === P.goes.length) done('play');
       reset();
       $('plOut').innerHTML = `<p class="msg">How did it go?</p><div class="answers" id="plRate">${(kind === 'with' ? ['Stayed together to the end', 'Drifted, but joined back in', 'Stopped'] : ['Kept going to the end', 'Wobbled, but carried on', 'Stopped']).map((t, i) => `<button data-r="${2 - i}">${t}</button>`).join('')}</div>`;
     } });
@@ -402,45 +415,54 @@ $('plGo').onclick = () => {
 };
 $('plOut').onclick = e => {
   const b = e.target.closest('[data-r]'); if (!b) return;
+  if (P.last === 'alone' && !P.measured) outcome('play', { r: +b.dataset.r, self: true });   // only the first one counts
   const next = P.go >= P.goes.length ? 'Try a new one, or play this once more alone.' : goKind() === 'with' ? 'Now play it again with the app.' : 'Now play it again on your own.';
-  $('plOut').innerHTML = `<p class="msg">${['That tells you something useful.', 'Carrying on is the hard part, and you did it.', 'That’s sight reading.'][b.dataset.r]}</p><p class="soft">${b.dataset.r === '0' ? 'A slower speed can help, or keep the bars visible. ' : ''}${next}</p>`;
+  $('plOut').innerHTML = `<p class="msg">${['That tells you something useful.', 'Carrying on is the hard part, and you did it.', 'That’s sight reading.'][b.dataset.r]}</p><p class="soft">${b.dataset.r === '0' ? 'A slower speed can help. ' : ''}${next}</p>`;
 };
 $('plShapes').onclick = () => { P.shapes = !P.shapes; drawPlay(); };
 $('plHear').onclick = () => hearStaves(P.ph, +opt('pl', 'bpm'));
 $('plNew').onclick = newPlay;
 
 // ---- today and navigation ----
-const PLAN = [['tap', 'Tap the rhythm', 'Keep every bar the same length', 3], ['hunt', 'Find the barlines', 'See where each bar begins', 3], ['shapes', 'Spot the shape', 'Intervals, chords and arpeggios', 5], ['ear', 'Jumps by ear', 'Hear it, name it, sing it', 3], ['play', 'Play a phrase', 'Alone, then with the app', 2]];
+const BASEPLAN = [['tap', 'Tap the rhythm', 'Keep every bar the same length', 3], ['hunt', 'Find the barlines', 'See where each bar begins', 3], ['shapes', 'Spot the shape', 'Intervals, chords and arpeggios', 5], ['ear', 'Jumps by ear', 'Hear it, name it, sing it', 3], ['play', 'Play a phrase', 'Alone, then with the app', 2]];
+const PLAN = [];      // today's version, filled in by setPlan()
+setPlan();
 const HOME = { metre: '3/4', key: 'G', staves: [{ clef: 'treble', bars: [[{ d: 4, p: [32] }, { d: 4, p: [34] }, { d: 4, p: [36] }], [{ d: 8, p: [39] }, { d: 4, p: [36] }], [{ d: 2, p: [35] }, { d: 2, p: [34] }, { d: 4, p: [33] }, { d: 4, p: [31] }], [{ d: 12, p: [32] }]] }] };
 function showToday() {
+  setPlan();
   paintPetCard();
   const d = S.days[dayKey()] || {};
   drawMusic($('homeStave'), HOME);
   $('plan').innerHTML = PLAN.map(([k, t, s, n]) => `<button data-go="${k}"><span><b>${t}</b><small>${s}</small></span><span class="dots" role="img" aria-label="${Math.min(d[k] || 0, n)} of ${n} done">${Array.from({ length: n }, (_, i) => `<i class="${i < (d[k] || 0) ? 'f' : ''}"></i>`).join('')}</span></button>`).join('');
   const nx = PLAN.find(([k, , , n]) => (d[k] || 0) < n);
-  $('next').dataset.go = nx ? nx[0] : 'play'; $('next').textContent = nx ? (Object.keys(d).length ? 'Next: ' : 'Start: ') + nx[1].toLowerCase() : 'All done today. Play one more?';
-  let c = 0; for (let i = 0; i < 7; i++) { const x = new Date(); x.setDate(x.getDate() - i); if (S.days[dayKey(x)]) c++; }
+  $('next').dataset.go = nx ? nx[0] : PLAN[PLAN.length - 1][0]; $('next').textContent = nx ? (Object.keys(d).length ? 'Next: ' : 'Start: ') + nx[1].toLowerCase() : 'All done today. One more?';
+  $('noPiano').textContent = noPiano() ? 'I can get to the piano after all' : 'No piano today';
+  const c = practised(7), fresh = news();
   $('days').textContent = c ? `Practised on ${c} of the last 7 days.` : '';
+  $('news').hidden = !fresh.length; $('news').textContent = 'New today. ' + fresh.join('. ') + '.';
 }
 const VIEWS = { today: [showToday], tap: [() => T ? drawTap() : newTap(), newTap, 'tap'], hunt: [() => H ? drawHunt() : newHunt(), newHunt, 'hunt'], shapes: [() => Q ? drawShape() : newShape(), newShape, 'sh'], ear: [() => E ? drawEar() : newEar(), newEar, 'ear'], play: [() => P ? drawPlay() : newPlay(), newPlay, 'pl'] };
 let view = '';
 VIEWS.cage = [showCage];
+$('noPiano').onclick = () => { S.nopiano = noPiano() ? '' : dayKey(); save(); T = null; showToday(); };
+VIEWS.progress = [showProgress];
 function go(v) {
   if (!VIEWS[v]) v = 'today';
   stopRun(); hush(); leaveCage(); view = v;
   Object.keys(VIEWS).forEach(k => { $(k).hidden = k !== v; });
   document.querySelectorAll('header [data-go]:not(.logo)').forEach(b => b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (VIEWS[v][2]) OPTSHOW[VIEWS[v][2]]();
   VIEWS[v][0]();
   try { history.replaceState(null, '', '#' + v); } catch (e) {}
   scrollTo(0, 0);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 VIEWS.piano = [showPiano];
-showOpts('tap', k => { stopRun(); if (k === 'metre' || k === 'level') newTap(); });
-showOpts('hunt', newHunt);
-showOpts('sh', newShape);
-showOpts('ear', newEar);
-showOpts('pl', k => { stopRun(); if (k !== 'bpm' && k !== 'van') newPlay(); });
+const CHANGED = {
+  tap: k => { stopRun(); if (k !== 'bpm' && k !== 'pulse') newTap(); }, hunt: newHunt, sh: newShape, ear: newEar,
+  pl: k => { stopRun(); if (k !== 'bpm' && k !== 'van') newPlay(); }
+};
+const OPTSHOW = Object.fromEntries(Object.keys(OPTS).map(m => [m, () => showOpts(m, CHANGED[m])]));
 paintStars();
 go(location.hash.slice(1));
 let lastW = innerWidth;
