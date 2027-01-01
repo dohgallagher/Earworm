@@ -1,0 +1,287 @@
+const $ = id => document.getElementById(id);
+const KEY = 'earworm-v1';
+let S = { opts: {}, days: {} };
+try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('barline-v1')) || {}); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const done = k => { const d = S.days[dayKey()] = S.days[dayKey()] || {}; d[k] = (d[k] || 0) + 1; save(); };
+
+// ---- options ----
+const SPEED = [['50', 'Slow'], ['66', 'Steady'], ['84', 'Brisk']];
+const RLEVEL = [['1', 'Crotchets, quavers, minims'], ['2', 'Add dotted notes and rests'], ['3', 'Add semiquavers and off-beats']];
+const METRE = [['mix', 'Mixed'], ['2/4', '2/4'], ['3/4', '3/4'], ['4/4', '4/4'], ['6/8', '6/8']];
+const OPTS = {
+  tap: [['metre', 'Time', METRE], ['level', 'Notes', RLEVEL], ['bpm', 'Speed', SPEED], ['pulse', 'Pulse', [['all', 'Every beat'], ['one', 'Beat one only'], ['fade', 'Goes silent halfway']]]],
+  hunt: [['metre', 'Time', METRE], ['level', 'Notes', RLEVEL]],
+  sh: [['kind', 'Practise', [['int', 'Intervals'], ['inv', 'Chord shapes'], ['line', 'Scale or arpeggio?'], ['name', 'Name the chord'], ['ear', 'By ear']]], ['clef', 'Clef', [['both', 'Both'], ['treble', 'Treble'], ['bass', 'Bass']]], ['look', 'Look for', [['0', 'As long as you like'], ['3', '3 seconds'], ['1', '1 second']]]],
+  pl: [['hands', 'Hands', [['right', 'Right'], ['left', 'Left'], ['both', 'Together']]], ['metre', 'Time', METRE], ['level', 'Notes', RLEVEL], ['key', 'Key', [['mix', 'Mixed'], ...Object.keys(KEYS).map(k => [k, keyName(k)])]], ['bpm', 'Speed', SPEED], ['van', 'Bars', [['on', 'Vanish as you play'], ['off', 'Stay visible']]]]
+};
+const FIRST = { bpm: '66', level: '1' };
+const opt = (m, k) => { const [, , list] = OPTS[m].find(o => o[0] === k), v = S.opts[m + k]; return list.some(x => x[0] === v) ? v : FIRST[k] || list[0][0]; };
+function showOpts(m, changed) {
+  $(m + 'Opts').innerHTML = OPTS[m].map(([k, lab, list]) => `<label>${lab}<select id="${m}-${k}">${list.map(([v, t]) => `<option value="${v}"${opt(m, k) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('');
+  $(m + 'Opts').onchange = e => { const k = e.target.id.split('-')[1]; S.opts[m + k] = e.target.value; save(); changed(k); };
+}
+const metreOf = m => { const v = opt(m, 'metre'); return v === 'mix' ? pick(opt(m, 'level') === '1' ? ['2/4', '3/4', '4/4'] : ['2/4', '3/4', '4/4', '6/8']) : v; };
+
+// ---- pulse and timed runs ----
+let run = null;
+function stopRun() { if (!run) return; cancelAnimationFrame(run.raf); hush(); const r = run; run = null; r.onstop && r.onstop(); }
+function beatsRow(id, metre) { $(id).innerHTML = Array.from({ length: METRES[metre].n }, (_, i) => `<i class="${i ? '' : 'one'}">${i + 1}</i>`).join(''); }
+// Counts in one bar, then runs the bars. pulse: all | one | fade | none
+function startRun({ metre, bars, bpm, pulse, beatsId, onbar, onend, onstop }) {
+  stopRun(); audio(); hush();
+  const m = METRES[metre], beat = 60 / bpm, barT = beat * m.n, tick = beat / m.beat;
+  const t0 = AC.currentTime + .25, start = t0 + barT, dots = [...$(beatsId).children];
+  const heard = (b, i) => b < 0 || pulse === 'all' || (pulse === 'one' && !i) || (pulse === 'fade' && b < bars / 2);
+  for (let b = -1; b < bars; b++) for (let i = 0; i < m.n; i++) if (heard(b, i)) click(start + (b * m.n + i) * beat, !i);
+  const me = run = { start, beat, barT, tick, onstop, taps: [] };
+  let shown = -2;
+  (function frame() {
+    if (run !== me) return;
+    const pos = (AC.currentTime - (AC.outputLatency || 0) - start) / beat, n = Math.floor(pos + 1e-3), b = Math.floor(n / m.n), i = ((n % m.n) + m.n) % m.n;
+    dots.forEach((d, k) => d.classList.toggle('on', pos >= -m.n && k === i && pos - n < .6 && b < bars && heard(b, i)));
+    if (b !== shown && b >= -1 && b < bars) { shown = b; onbar && onbar(b); }
+    if (pos >= bars * m.n + .4) { dots.forEach(d => d.classList.remove('on')); run = null; onend(me); return; }
+    me.raf = requestAnimationFrame(frame);
+  })();
+  return me;
+}
+function hearRhythm(bars, metre, bpm) {
+  stopRun(); audio(); hush();
+  const m = METRES[metre], tick = 60 / bpm / m.beat; let t = AC.currentTime + .15;
+  for (let i = 0; i < bars.length * m.n; i++) click(t + i * m.beat * tick, i % m.n === 0);
+  bars.flat().forEach(d => { if (d > 0) piano(67, t, d * tick * .8); t += Math.abs(d) * tick; });
+}
+function hearStaves(ph, bpm) {
+  stopRun(); audio(); hush();
+  const m = METRES[ph.metre], tick = 60 / bpm / m.beat, t0 = AC.currentTime + .15;
+  ph.staves.forEach((s, k) => { let t = t0; s.bars.flat().forEach(x => { if (!x.rest) x.p.forEach(p => piano(midi(p, ph.key), t, x.d * tick * .9, k ? .11 : .2)); t += x.d * tick; }); });
+}
+
+// ---- tap the rhythm ----
+let T = null;
+function newTap() { stopRun(); const metre = metreOf('tap'); T = { metre, bars: makeRhythm(metre, +opt('tap', 'level')) }; $('tapOut').textContent = ''; drawTap(); }
+function drawTap() { drawMusic($('tapStave'), { staves: rhythmStaves(T.bars), metre: T.metre }); beatsRow('tapBeats', T.metre); }
+// Pair each written note with a tap. Same number: pair in order, so drifting is measured rather than marked wrong.
+function pairTaps(want, got, slack) {
+  if (want.length === got.length) return got.slice();
+  let j = 0;
+  return want.map((w, i) => {
+    let best = -1;
+    for (let k = j; k < got.length; k++) { const d = Math.abs(got[k] - w); if (d < slack && (best < 0 || d < Math.abs(got[best] - w))) best = k; }
+    if (best < 0) return null;
+    j = best + 1; return got[best];
+  });
+}
+function judge(bars, metre, taps, beat) {
+  const m = METRES[metre], tick = beat / m.beat, want = [], firsts = []; let at = 0;
+  bars.forEach(b => { firsts.push(want.length); b.forEach(d => { if (d > 0) want.push(at * tick); at += Math.abs(d); }); });
+  const got = pairTaps(want, taps, beat * .6);
+  const lens = bars.slice(0, -1).map((_, i) => { const a = got[firsts[i]], z = got[firsts[i + 1]]; return a == null || z == null ? null : (z - a) / beat; });
+  return { lens, want: want.length, hit: got.filter(x => x != null).length, extra: taps.length - got.filter(x => x != null).length };
+}
+const amount = d => { const q = Math.round(Math.abs(d) * 4) / 4, w = Math.floor(q), f = { .25: '¼', .5: '½', .75: '¾' }[q - w] || ''; return (w || '') + f + (q > 1 ? ' beats' : ' beat'); };
+function tapResult(r) {
+  const n = METRES[T.metre].n;
+  if (!r.taps.length) { $('tapOut').innerHTML = '<p class="msg">No taps came through. Have another go.</p>'; return; }
+  done('tap');
+  const j = judge(T.bars, T.metre, r.taps, r.beat), off = j.lens.map(l => l == null ? null : l - n), bad = off.filter(d => d != null && Math.abs(d) >= .25);
+  const known = off.filter(d => d != null).length, worst = off.reduce((a, d, i) => d != null && (a < 0 || Math.abs(d) > Math.abs(off[a])) ? i : a, -1);
+  let msg, tip;
+  if (known < off.length) { msg = 'Some bars had no clear beat one.'; tip = 'Aim for a tap right on each “one”, even if the notes in between go astray.'; }
+  else if (!bad.length) { msg = 'Every bar came out even.'; tip = j.hit === j.want && !j.extra ? pulseTip() : 'A note or two went missing or crept in, but you held the beat, which matters more.'; }
+  else { msg = `Bar ${worst + 1} came out about ${amount(off[worst])} ${off[worst] < 0 ? 'short' : 'long'}.`; tip = off[worst] < 0 ? 'Give the longer notes their full count: keep saying the numbers while you wait.' : 'Something held you up there. Say the numbers out loud and let the beat carry you past it.'; }
+  const mine = j.lens.map(l => l == null ? n : Math.max(l, n * .15)), total = a => a.reduce((x, y) => x + y, 0), full = Math.max(total(mine), n * off.length);
+  const seg = (v, lab, c) => `<span class="${c}" style="width:${v / full * 100}%">${lab}</span>`;   // one scale for both rows
+  $('tapOut').innerHTML = `<p class="msg">${msg}</p><p class="soft">${tip}</p><div class="lens"><div>Written<div class="ln">${off.map((_, i) => seg(n, 'Bar ' + (i + 1), '')).join('')}</div></div><div class="me">You<div class="ln">${off.map((d, i) => seg(mine[i], d == null ? '?' : Math.abs(d) < .25 ? 'even' : (d < 0 ? '−' : '+') + amount(d), d == null || Math.abs(d) >= .25 ? 'off' : '')).join('')}</div></div></div>`;
+}
+const pulseTip = () => ({ all: 'Ready for less help? Try the pulse on beat one only.', one: 'Next, try the pulse that goes silent halfway.', fade: 'You kept it going in silence. That’s the beat living in your head.' })[opt('tap', 'pulse')];
+$('tapGo').onclick = () => {
+  if (run) return stopRun();
+  $('tapOut').textContent = ''; $('tapGo').textContent = 'Stop';
+  const reset = () => { $('tapGo').textContent = 'Count me in'; };
+  startRun({ metre: T.metre, bars: T.bars.length, bpm: +opt('tap', 'bpm'), pulse: opt('tap', 'pulse'), beatsId: 'tapBeats', onstop: reset, onend: r => { reset(); tapResult(r); } });
+};
+function tapped(e) {
+  $('pad').classList.add('hit'); setTimeout(() => $('pad').classList.remove('hit'), 90);
+  audio(); piano(67, AC.currentTime, .12, .18);
+  if (!run) return;
+  const t = heardAt(e.timeStamp) - run.start;
+  if (t > -run.beat * .5) run.taps.push(t);
+}
+$('pad').addEventListener('pointerdown', e => { e.preventDefault(); tapped(e); });
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || $('tap').hidden || /SELECT/.test(e.target.tagName)) return;
+  if (!run && e.target.tagName === 'BUTTON' && e.target !== $('pad')) return;
+  e.preventDefault(); if (!e.repeat) tapped(e);
+});
+document.addEventListener('keyup', e => { if (e.code === 'Space' && run && !$('tap').hidden) e.preventDefault(); });
+$('tapHear').onclick = () => hearRhythm(T.bars, T.metre, +opt('tap', 'bpm'));
+$('tapNew').onclick = newTap;
+
+// ---- find the barlines ----
+let H = null;
+function newHunt() {
+  stopRun(); hush();
+  const metre = metreOf('hunt'), bars = makeRhythm(metre, +opt('hunt', 'level'), 4).slice(0, 3);
+  H = { metre, bars, on: new Set(), checked: false };
+  $('huntAsk').textContent = `The time signature is ${metre}: ${metre === '6/8' ? 'two dotted-crotchet beats' : METRES[metre].n + ' crotchet beats'} in every bar. Tap to add the two missing barlines.`;
+  $('huntOut').textContent = ''; $('huntGo').textContent = 'Check'; drawHunt();
+}
+function drawHunt() {
+  const el = $('huntStave'), W = el.clientWidth, narrow = W < 560, flat = H.bars.flat();
+  // Split into equal-sized pieces that are NOT the bars, so the spacing gives nothing away
+  const rows = narrow ? 2 : 1, per = Math.ceil(flat.length / rows), pieces = [];
+  for (let i = 0; i < flat.length; i += per) pieces.push(flat.slice(i, i + per));
+  const d = drawMusic(el, { staves: rhythmStaves(pieces), metre: H.metre, perLine: 1, noBars: true });
+  const notes = d.notes.flat(), box = el.querySelector('svg').getBoundingClientRect(), host = el.getBoundingClientRect(), dx = box.left - host.left;
+  notes.forEach((n, i) => {
+    if (!i) return;
+    const row = Math.floor(i / per), x = n.getAbsoluteX() + dx, prev = i % per ? notes[i - 1].getAbsoluteX() + dx : x - 44, b = document.createElement('button');
+    const w = Math.min(44, x - prev + 6);
+    b.className = 'gap'; b.dataset.i = i; b.style.cssText = `left:${(i % per ? (x + prev) / 2 + 6 : x - 20) - 22}px;top:${row * 92 - 22}px;${w < 44 ? `clip-path:inset(0 ${(44 - w) / 2}px)` : ''}`;
+    b.setAttribute('aria-label', 'Barline before note ' + (i + 1)); b.setAttribute('aria-pressed', H.on.has(i));
+    b.onclick = () => { if (H.checked) return; H.on.has(i) ? H.on.delete(i) : H.on.add(i); paintHunt(); };
+    el.append(b);
+  });
+  paintHunt();
+}
+const huntKey = () => { let s = 0; return H.bars.slice(0, -1).map(b => s += b.length); };
+function paintHunt() {
+  const right = huntKey();
+  document.querySelectorAll('.gap').forEach(b => { const i = +b.dataset.i, on = H.on.has(i); b.setAttribute('aria-pressed', on); b.className = 'gap' + (on ? ' on' : '') + (H.checked && right.includes(i) ? ' miss' : '') + (H.checked && on && !right.includes(i) ? ' bad' : ''); });
+}
+$('huntGo').onclick = () => {
+  if (H.checked) return newHunt();
+  if (!H.on.size) { $('huntOut').innerHTML = '<p class="msg">Tap between two notes to add a barline.</p>'; return; }
+  H.checked = true; done('hunt'); paintHunt();
+  const right = huntKey(), ok = H.on.size === right.length && right.every(i => H.on.has(i));
+  $('huntOut').innerHTML = ok ? '<p class="msg">Yes, every bar adds up.</p><p class="soft">Hear it, and count along with the strong beats.</p>' : `<p class="msg">Not quite. The blue lines show where they go.</p><p class="soft">Count up to ${H.metre === '6/8' ? 'six quavers' : METRES[H.metre].n + ' crotchets'}, then start again from one.</p>`;
+  $('huntGo').textContent = 'Next one';
+};
+$('huntHear').onclick = () => hearRhythm(H.bars, H.metre, 66);
+
+// ---- shapes ----
+let Q = null, lookTimer = 0;
+const INV = ['Root position', 'First inversion', 'Second inversion'], INVP = [[0, 2, 4], [0, 2, 5], [0, 3, 5]];
+function newShape() {
+  stopRun(); hush(); clearTimeout(lookTimer);
+  const kind = opt('sh', 'kind'), clef = opt('sh', 'clef') === 'both' ? pick(['treble', 'bass']) : opt('sh', 'clef'), lo = clef === 'treble' ? 29 : 17;
+  const base = lo + Math.floor(Math.random() * 6), old = Q && Q.sig; let q;
+  do {
+    q = { kind, clef, key: 'C' };
+    if (kind === 'int' || kind === 'ear') {
+      const n = 2 + Math.floor(Math.random() * 7), up = Math.random() < .7, two = Math.random() < .35 && kind === 'int', p = [base, base + n - 1];
+      q.notes = two ? [{ d: 8, p }] : (up ? p : p.slice().reverse()).map(x => ({ d: 4, p: [x] }));
+      q.ans = ordinal(n); q.list = [2, 3, 4, 5, 6, 7, 8].map(ordinal); q.ask = 'How big is the jump?';
+      q.why = n === 8 ? 'An octave goes from a line to a space, eight letter names apart.' : n % 2 ? `A ${q.ans} goes line to line or space to space.` : `A ${q.ans} goes from a line to a space, or a space to a line.`;
+      if (kind === 'ear') {
+        q.ask = 'Which one did you hear?'; const ns = [n]; while (ns.length < 3) { const k = 2 + Math.floor(Math.random() * 7); if (ns.every(z => Math.abs(z - k) > 1)) ns.push(k); }
+        const f = up ? base : base + n - 1;
+        q.pics = ns.sort((a, b) => a - b).map(k => ({ a: ordinal(k), notes: [f, up ? f + k - 1 : f - k + 1].map(x => ({ d: 4, p: [x] })) })); q.why = `That was a${n === 8 ? 'n' : ''} ${q.ans} ${up ? 'up' : 'down'}.`;
+      }
+    } else if (kind === 'inv') {
+      const i = Math.floor(Math.random() * 3); q.notes = [{ d: 8, p: INVP[i].map(x => base + x) }]; q.ans = INV[i]; q.list = INV; q.ask = 'Which chord shape?';
+      q.why = ['Evenly stacked: all lines or all spaces.', 'The wider gap is at the top.', 'The wider gap is at the bottom.'][i];
+    } else if (kind === 'line') {
+      const w = pick(['Scale', 'Arpeggio', 'Broken chord']), pat = { Scale: [0, 1, 2, 3, 4, 5, 6, 7], Arpeggio: [0, 2, 4, 7, 7, 4, 2, 0], 'Broken chord': pick([[0, 2, 4, 2, 0, 2, 4, 2], [0, 4, 2, 4, 0, 4, 2, 4]]) }[w];
+      q.notes = (w === 'Scale' && Math.random() < .5 ? pat.slice().reverse() : pat).map(x => ({ d: 2, p: [base + x] })); q.ans = w; q.list = ['Scale', 'Arpeggio', 'Broken chord']; q.ask = 'What is this pattern?';
+      q.why = { Scale: 'Every move is a step, so the notes make a smooth slope.', Arpeggio: 'Chord notes in order, reaching all the way to the octave.', 'Broken chord': 'The same three chord notes rock to and fro: one hand position covers them all.' }[w];
+    } else {
+      q.key = pick(['C', 'G', 'F', 'D']); const r = pick([0, 3, 4]), inv = Math.floor(Math.random() * 3), deg = mod7(KEYS[q.key][0] + r), all = [0, 3, 4].map(z => noteName(mod7(KEYS[q.key][0] + z), q.key) + ' major');
+      let p = Math.floor(lo / 7) * 7 + deg; while (p < lo - 1) p += 7;
+      const ps = [p, p + 2, p + 4]; for (let i = 0; i < inv; i++) ps.push(ps.shift() + 7);
+      q.notes = Math.random() < .5 ? [{ d: 8, p: ps }] : ps.map(x => ({ d: 4, p: [x] })); q.ans = noteName(p, q.key) + ' major'; q.list = all; q.ask = `In ${keyName(q.key)}: which chord?`;
+      q.why = `${[p, p + 2, p + 4].map(x => noteName(x, q.key)).join(', ')}, ${INV[inv].toLowerCase()}.`;
+    }
+    q.sig = JSON.stringify([q.ans, q.notes, q.clef]);
+  } while (q.sig === old);
+  Q = q; drawShape();
+  $('shAsk').textContent = q.ask; $('shOut').textContent = ''; $('shNext').hidden = true;
+  const s = +opt('sh', 'look'); $('shStave').classList.remove('gone');
+  if (s && kind !== 'ear') lookTimer = setTimeout(() => { if (!Q.done) $('shStave').classList.add('gone'); }, s * 1000);
+}
+function drawShape() {
+  const ear = Q.kind === 'ear'; $('shCard').hidden = ear;
+  if (!ear) drawMusic($('shStave'), { staves: [{ clef: Q.clef, bars: [Q.notes] }], key: Q.key, perLine: 1, width: Math.min($('shCard').clientWidth - 24, Q.notes.length > 4 ? 480 : 300) });
+  const A = $('shAns');
+  if (ear) { A.innerHTML = Q.pics.map(p => `<button class="pic" data-a="${p.a}" aria-label="Option"></button>`).join(''); [...A.children].forEach((b, i) => drawMusic(b, { staves: [{ clef: Q.clef, bars: [Q.pics[i].notes] }], perLine: 1, width: Math.max(130, b.clientWidth - 12) })); }
+  else A.innerHTML = Q.list.map(a => `<button data-a="${a}">${a}</button>`).join('');
+  if (Q.done) markShape();
+}
+const hearShape = () => { stopRun(); audio(); hush(); const t = AC.currentTime + .08, g = Q.notes.length > 4 ? .24 : .6; Q.notes.forEach((x, i) => x.p.forEach(p => piano(midi(p, Q.key), t + i * g, g))); };
+function markShape() { [...$('shAns').children].forEach(b => { b.disabled = true; b.classList.toggle('right', b.dataset.a === Q.ans); b.classList.toggle('wrong', b.dataset.a !== Q.ans); b.style.opacity = b.dataset.a === Q.ans ? 1 : ''; }); }
+$('shAns').onclick = e => {
+  const b = e.target.closest('button'); if (!b || Q.done) return;
+  Q.done = true; done('shapes'); clearTimeout(lookTimer); $('shStave').classList.remove('gone'); markShape();
+  const ok = b.dataset.a === Q.ans;
+  $('shOut').innerHTML = `<p class="msg">${ok ? 'Yes: ' : 'This one is: '}${Q.ans.toLowerCase().replace(/^([a-g])([♯♭]? major)/, (m, a, c) => a.toUpperCase() + c)}</p><p class="soft">${Q.why}</p>`;
+  $('shNext').hidden = false; $('shNext').focus({ preventScroll: true }); hearShape();
+};
+$('shNext').onclick = () => { newShape(); if (Q.kind === 'ear') hearShape(); };
+$('shHear').onclick = hearShape;
+
+// ---- play a phrase ----
+let P = null;
+function newPlay() {
+  stopRun(); hush();
+  const k = opt('pl', 'key');
+  P = { ph: makePhrase({ metre: metreOf('pl'), level: +opt('pl', 'level'), key: k === 'mix' ? pick(Object.keys(KEYS)) : k, hands: opt('pl', 'hands') }), shapes: false };
+  $('plOut').textContent = ''; drawPlay();
+  const sig = { C: 'no sharps or flats', G: 'F♯', F: 'B♭', D: 'F♯ and C♯', Bb: 'B♭ and E♭' }[P.ph.key];
+  $('plLook').textContent = `Look first: ${keyName(P.ph.key)} (${sig}), ${P.ph.metre}. Find your starting notes, then look for steps, jumps and chord shapes.`;
+}
+function drawPlay() {
+  P.groups = drawMusic($('plStave'), { ...P.ph, labels: P.shapes ? P.ph.labels : null }).groups;
+  beatsRow('plBeats', P.ph.metre); $('plShapes').textContent = P.shapes ? 'Hide the shapes' : 'Show the shapes';
+}
+$('plGo').onclick = () => {
+  if (run) return stopRun();
+  $('plOut').textContent = ''; $('plGo').textContent = 'Stop'; $('plShapes').disabled = true;
+  const van = opt('pl', 'van') === 'on', reset = () => { $('plGo').textContent = 'Count me in'; $('plShapes').disabled = false; P.groups.forEach(g => g.classList.remove('vanish')); };
+  startRun({ metre: P.ph.metre, bars: 4, bpm: +opt('pl', 'bpm'), pulse: 'all', beatsId: 'plBeats', onstop: reset,
+    onbar: b => { if (van && b >= 0) P.groups[b].classList.add('vanish'); },
+    onend: () => { reset(); $('plOut').innerHTML = '<p class="msg">How did it go?</p><div class="answers" id="plRate"><button data-r="2">Kept going to the end</button><button data-r="1">Wobbled, but carried on</button><button data-r="0">Stopped</button></div>'; } });
+};
+$('plOut').onclick = e => {
+  const b = e.target.closest('[data-r]'); if (!b) return; done('play');
+  $('plOut').innerHTML = `<p class="msg">${['That tells you something useful.', 'Carrying on is the hard part, and you did it.', 'That’s sight reading.'][b.dataset.r]}</p><p class="soft">${['Try it slower, or with the bars staying visible.', 'Hear it, then try a new one at the same speed.', 'Try a new one, or go a little faster.'][b.dataset.r]}</p>`;
+};
+$('plShapes').onclick = () => { P.shapes = !P.shapes; drawPlay(); };
+$('plHear').onclick = () => hearStaves(P.ph, +opt('pl', 'bpm'));
+$('plNew').onclick = newPlay;
+
+// ---- today and navigation ----
+const PLAN = [['tap', 'Tap the rhythm', 'Keep every bar the same length', 3], ['hunt', 'Find the barlines', 'See where each bar begins', 3], ['shapes', 'Spot the shape', 'Intervals, chords and arpeggios', 8], ['play', 'Play a phrase', 'At the piano, without stopping', 2]];
+const HOME = { metre: '3/4', key: 'G', staves: [{ clef: 'treble', bars: [[{ d: 4, p: [32] }, { d: 4, p: [34] }, { d: 4, p: [36] }], [{ d: 8, p: [39] }, { d: 4, p: [36] }], [{ d: 2, p: [35] }, { d: 2, p: [34] }, { d: 4, p: [33] }, { d: 4, p: [31] }], [{ d: 12, p: [32] }]] }] };
+function showToday() {
+  const d = S.days[dayKey()] || {};
+  drawMusic($('homeStave'), HOME);
+  $('plan').innerHTML = PLAN.map(([k, t, s, n]) => `<button data-go="${k}"><span><b>${t}</b><small>${s}</small></span><span class="dots" role="img" aria-label="${Math.min(d[k] || 0, n)} of ${n} done">${Array.from({ length: n }, (_, i) => `<i class="${i < (d[k] || 0) ? 'f' : ''}"></i>`).join('')}</span></button>`).join('');
+  const nx = PLAN.find(([k, , , n]) => (d[k] || 0) < n);
+  $('next').dataset.go = nx ? nx[0] : 'play'; $('next').textContent = nx ? (Object.keys(d).length ? 'Next: ' : 'Start: ') + nx[1].toLowerCase() : 'All done today. Play one more?';
+  let c = 0; for (let i = 0; i < 7; i++) { const x = new Date(); x.setDate(x.getDate() - i); if (S.days[dayKey(x)]) c++; }
+  $('days').textContent = c ? `Practised on ${c} of the last 7 days.` : '';
+}
+const VIEWS = { today: [showToday], tap: [() => T ? drawTap() : newTap(), newTap, 'tap'], hunt: [() => H ? drawHunt() : newHunt(), newHunt, 'hunt'], shapes: [() => Q ? drawShape() : newShape(), newShape, 'sh'], play: [() => P ? drawPlay() : newPlay(), newPlay, 'pl'] };
+let view = '';
+function go(v) {
+  if (!VIEWS[v]) v = 'today';
+  stopRun(); hush(); view = v;
+  Object.keys(VIEWS).forEach(k => { $(k).hidden = k !== v; });
+  document.querySelectorAll('nav button').forEach(b => b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  VIEWS[v][0]();
+  try { history.replaceState(null, '', '#' + v); } catch (e) {}
+  scrollTo(0, 0);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+showOpts('tap', k => { stopRun(); if (k === 'metre' || k === 'level') newTap(); });
+showOpts('hunt', newHunt);
+showOpts('sh', () => { newShape(); if (Q.kind === 'ear') hearShape(); });
+showOpts('pl', k => { stopRun(); if (k !== 'bpm' && k !== 'van') newPlay(); });
+go(location.hash.slice(1));
+let lastW = innerWidth;
+addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; if (!run) VIEWS[view][0](); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopRun(); });
+if ('serviceWorker' in navigator && /github\.io$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Earworm sight reading</title>
+<meta name="claude:search" content="A piano sight-reading trainer. The player taps rhythms against a fading pulse and sees whether each bar came out the same length, finds missing barlines, names intervals, chords and arpeggios on the stave or by ear, and reads short phrases whose bars vanish. Deep teal with white music cards. Also: rhythm trainer, music theory practice app.">
+<meta name="theme-color" content="#0f4756">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><button id="home" class="logo" data-go="today">Earworm</button>
+<nav id="nav" aria-label="Activities">
+<button data-go="tap">Tap</button><button data-go="hunt">Barlines</button><button data-go="shapes">Shapes</button><button data-go="play">Play</button>
+</nav></header>
+<main>
+
+<section id="today">
+<h1>Five minutes, any order</h1>
+<div class="card" id="homeStave" aria-hidden="true"></div>
+<div id="plan"></div>
+<button class="big" id="next">Start</button>
+<p class="soft" id="days"></p>
+</section>
+
+<section id="tap" hidden>
+<h1>Tap the rhythm</h1>
+<p class="lead">Count the beats in your head, not the notes. Every bar should last the same time.</p>
+<div class="opts" id="tapOpts"></div>
+<div class="card"><div id="tapStave"></div><div class="beats" id="tapBeats"></div></div>
+<button class="pad" id="pad">Tap here or press space</button>
+<div class="row"><button class="big" id="tapGo">Count me in</button><button id="tapHear">Hear it</button><button id="tapNew">New rhythm</button></div>
+<div id="tapOut" aria-live="polite"></div>
+</section>
+
+<section id="hunt" hidden>
+<h1>Where do the barlines go?</h1>
+<p class="lead" id="huntAsk"></p>
+<div class="opts" id="huntOpts"></div>
+<div class="card"><div id="huntStave"></div></div>
+<div class="row"><button class="big" id="huntGo">Check</button><button id="huntHear">Hear it</button></div>
+<div id="huntOut" aria-live="polite"></div>
+</section>
+
+<section id="shapes" hidden>
+<h1 id="shAsk">Spot the shape</h1>
+<div class="opts" id="shOpts"></div>
+<div class="card" id="shCard"><div id="shStave"></div></div>
+<div id="shAns" class="answers"></div>
+<div id="shOut" aria-live="polite"></div>
+<div class="row"><button class="big" id="shNext" hidden>Next</button><button id="shHear">Hear it</button></div>
+</section>
+
+<section id="play" hidden>
+<h1>Play it, don’t stop</h1>
+<p class="lead">Wrong notes don’t matter. Keep the beat and reach the end.</p>
+<div class="opts" id="plOpts"></div>
+<div class="card"><div id="plStave"></div><div class="beats" id="plBeats"></div></div>
+<p id="plLook" class="look"></p>
+<div class="row"><button class="big" id="plGo">Count me in</button><button id="plShapes">Show the shapes</button><button id="plHear">Hear it</button><button id="plNew">New phrase</button></div>
+<div id="plOut" aria-live="polite"></div>
+</section>
+
+</main>
+<script src="vexflow.js"></script>
+<script src="music.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

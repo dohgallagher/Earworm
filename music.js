@@ -1,0 +1,181 @@
+// Music data: rhythm and phrase generators, notation and sound. No page logic here.
+// Durations are in semiquavers (crotchet = 4). Pitches are diatonic steps: 28 = C4, 29 = D4 ...
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const METRES = {
+  '2/4': { bar: 8, beat: 4, n: 2 }, '3/4': { bar: 12, beat: 4, n: 3 },
+  '4/4': { bar: 16, beat: 4, n: 4 }, '6/8': { bar: 12, beat: 6, n: 2 }
+};
+const CELLS = {
+  1: [[4], [4], [2, 2], [8]],
+  2: [[4], [2, 2], [8], [6, 2], [6, 2], [-4]],
+  3: [[4], [2, 2], [6, 2], [2, 1, 1], [1, 1, 2], [1, 1, 1, 1], [3, 1], [2, 4, 2], [-4]]
+};
+const CELLS68 = [[6], [2, 2, 2], [2, 2, 2], [4, 2], [4, 2]];
+const len = c => c.reduce((s, x) => s + Math.abs(x), 0);
+
+function makeBar(metre, level) {
+  const m = METRES[metre], out = [];
+  let at = 0;
+  while (at < m.bar) {
+    const ok = (metre === '6/8' ? CELLS68 : CELLS[level]).filter(c =>
+      at + len(c) <= m.bar && !(c[0] < 0 && at === 0) &&          // never rest on beat one
+      !(c.includes(1) && out.filter(d => d === 1).length > 1) &&   // at most one or two busy beats a bar
+      !(metre === '4/4' && len(c) > 4 && at % 8));                // long cells stay inside half bars
+    const c = pick(ok);
+    out.push(...c); at += len(c);
+  }
+  return out;
+}
+function makeRhythm(metre, level, bars = 4) {
+  const r = [];
+  while (r.length < bars - 1) {
+    const b = makeBar(metre, level);
+    if (b.length > 1 && String(b) !== String(r[r.length - 1])) r.push(b);
+  }
+  r.push([METRES[metre].bar]);
+  return r;
+}
+
+// ---- pitch ----
+const KEYS = { C: [0, {}], G: [4, { 3: 1 }], F: [3, { 6: -1 }], D: [1, { 3: 1, 0: 1 }], Bb: [-1, { 6: -1, 2: -1 }] };
+const mod7 = n => ((n % 7) + 7) % 7;
+const alter = (p, key) => KEYS[key][1][mod7(p)] || 0;
+const midi = (p, key = 'C') => 12 * (Math.floor(p / 7) + 1) + [0, 2, 4, 5, 7, 9, 11][mod7(p)] + alter(p, key);
+const vexKey = p => 'cdefgab'[mod7(p)] + '/' + Math.floor(p / 7);
+const noteName = (p, key) => 'CDEFGAB'[mod7(p)] + ({ 1: '♯', '-1': '♭' }[alter(p, key)] || '');
+const keyName = k => k.replace('Bb', 'B♭') + ' major';
+const ordinal = n => ['', '', '2nd', '3rd', '4th', '5th', '6th', '7th', 'octave'][n];
+
+function makePhrase({ metre, level, key, hands }) {
+  const tonic = 28 + KEYS[key][0], rhythm = makeRhythm(metre, level);
+  const roots = pick([[0, 3, 4, 0], [0, 4, 4, 0], [0, 0, 4, 0], [0, 3, 0, 0]]);
+  const m = METRES[metre];
+  let last = tonic;
+  const bars = rhythm.map((durs, i) => {
+    let root = tonic + roots[i];
+    if (root > (hands === 'left' ? (tonic < 30 ? 30 : 40) : 33)) root -= 7;
+    const chord = noteName(root, key), n = durs.filter(d => d > 0).length;
+    let ps, label;
+    if (i === 3) { ps = [tonic]; label = chord + ' (home)'; }
+    else if (n >= 3 && (i === 0 || Math.random() < .5)) {
+      const up = Math.random() < .65, arp = [0, 2, 4, 7, 4, 2, 0, 2].map(x => root + x), dn = [7, 4, 2, 0, 2, 4, 7, 4].map(x => root + x);
+      ps = Array.from({ length: n }, (_, j) => (up ? arp : dn)[j % 8]);
+      label = chord + ' major arpeggio';
+    } else if (n >= 3) {
+      const up = last <= tonic + 2; let p = up ? root : root + 4, dir = up ? 1 : -1;
+      ps = Array.from({ length: n }, () => { const q = p; if (p + dir > root + 7 || p + dir < root - 1) dir = -dir; p += dir; return q; });
+      label = 'steps, starting ' + (up ? 'up' : 'down');
+    } else {
+      const hop = pick([2, 4]); ps = [root, root + hop].slice(0, n); label = ordinal(hop + 1) + ' up';
+    }
+    last = ps[ps.length - 1];
+    let j = 0;
+    return { label, chord, root, notes: durs.map(d => d < 0 ? { d: -d, rest: true } : { d, p: [ps[j++]] }) };
+  });
+  const down = by => bars.map(b => b.notes.map(x => x.rest ? x : { d: x.d, p: x.p.map(q => q - by) }));
+  const rh = bars.map(b => b.notes);
+  const low = r => { while (r > 23) r -= 7; while (r < 17) r += 7; return r; };
+  const lh = bars.map(b => [{ d: m.bar, p: (level === 1 ? [0] : level === 2 ? [0, 4] : [0, 2, 4]).map(x => low(b.root) + x) }]);
+  const staves = hands === 'left' ? [{ clef: 'bass', bars: down(tonic < 30 ? 7 : 14) }]
+    : hands === 'right' ? [{ clef: 'treble', bars: rh }]
+    : [{ clef: 'treble', bars: rh }, { clef: 'bass', bars: lh }];
+  return { metre, key, staves, labels: bars.map((b, i) => hands === 'both' && i < 3 ? b.label + (level === 3 ? ' over ' + b.chord + ' chord' : '') : b.label) };
+}
+
+// ---- notation ----
+const VF = Vex.Flow;
+const DUR = { 1: '16', 2: '8', 3: '8d', 4: 'q', 6: 'qd', 8: 'h', 12: 'hd', 16: 'w' };
+function vexNotes(list, clef, rhythmOnly) {
+  return list.map(x => {
+    const dur = DUR[x.d], rest = clef === 'bass' ? 'd/3' : 'b/4';
+    const sn = new VF.StaveNote({ clef, auto_stem: !rhythmOnly, stem_direction: rhythmOnly ? 1 : undefined,
+      keys: x.rest ? [rest] : x.p.map(vexKey), duration: dur.replace('d', '') + (dur.includes('d') ? 'd' : '') + (x.rest ? 'r' : '') });
+    if (dur.includes('d')) VF.Dot.buildAndAttach([sn], { all: true });
+    return sn;
+  });
+}
+// staves: [{clef, bars:[[{d,p}|{d,rest}]]}]. Returns {groups: one SVG group per bar, notes: VexFlow notes per bar, height}
+function drawMusic(el, { staves, metre, key = 'C', labels, perLine, noBars, width }) {
+  el.textContent = '';
+  const W = Math.floor(width || el.clientWidth || 340), nb = staves[0].bars.length;
+  const busy = Math.max(...staves[0].bars.map(b => b.length)), L = staves.length > 1 ? 20 : 6;
+  perLine = perLine || (W < 560 ? (busy > 6 ? 1 : 2) : busy > 8 ? 2 : 4);
+  const rhythmOnly = staves[0].clef === 'percussion';
+  const gap = rhythmOnly ? 92 : 112, sysH = gap * staves.length + (labels ? 26 : 0) + (rhythmOnly ? 0 : 14), lines = Math.ceil(nb / perLine);
+  const r = new VF.Renderer(el, VF.Renderer.Backends.SVG);
+  r.resize(W, sysH * lines + 14);
+  const ctx = r.getContext(), groups = [], all = [];
+  const svg = el.querySelector('svg'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Music, ' + (metre || '') + ' ' + (key || ''));
+  for (let l = 0; l < lines; l++) {
+    const first = l * perLine, y = l * sysH + (rhythmOnly ? -8 : 4);
+    const heads = staves.map(s => {
+      const st = new VF.Stave(L, y, W - L - 8);
+      if (!rhythmOnly) st.addClef(s.clef);
+      if (!rhythmOnly && key !== 'C') st.addKeySignature(key);
+      if (l === 0 && metre) st.addTimeSignature(metre);
+      return st.getNoteStartX() - L;
+    });
+    const lead = Math.max(...heads), bw = (W - L - 8 - lead) / Math.min(perLine, nb);
+    for (let b = first; b < Math.min(first + perLine, nb); b++) {
+      const i = b - first, x = i ? L + lead + bw * i : L, w = i ? bw : bw + lead, sts = [];
+      staves.forEach((s, k) => {
+        const st = new VF.Stave(x, y + k * gap, w);
+        if (rhythmOnly) st.setConfigForLines([0, 0, 1, 0, 0].map(v => ({ visible: !!v })));
+        if (!i) { if (!rhythmOnly) st.addClef(s.clef); if (!rhythmOnly && key !== 'C') st.addKeySignature(key); if (!l && metre) st.addTimeSignature(metre); }
+        if (noBars) { st.setBegBarType(VF.Barline.type.NONE); st.setEndBarType(VF.Barline.type.NONE); }
+        else if (b === nb - 1) st.setEndBarType(VF.Barline.type.END);
+        st.setContext(ctx).draw(); sts.push(st);
+      });
+      if (sts[1] && !i) { new VF.StaveConnector(sts[0], sts[1]).setType('brace').setContext(ctx).draw(); new VF.StaveConnector(sts[0], sts[1]).setType('singleLeft').setContext(ctx).draw(); }
+      const startX = Math.max(...sts.map(s => s.getNoteStartX())); sts.forEach(s => s.setNoteStartX(startX));
+      const g = ctx.openGroup('bar'); groups.push(g);
+      const voices = staves.map((s, k) => {
+        const ns = vexNotes(s.bars[b], s.clef === 'percussion' ? 'treble' : s.clef, rhythmOnly);
+        const v = new VF.Voice({ num_beats: 4, beat_value: 4 }).setMode(VF.Voice.Mode.SOFT).addTickables(ns).setStave(sts[k]);
+        return { v, ns, beams: VF.Beam.generateBeams(ns, { groups: [metre === '6/8' ? new VF.Fraction(3, 8) : new VF.Fraction(1, 4)], stem_direction: rhythmOnly ? 1 : undefined, flat_beams: rhythmOnly }) };
+      });
+      const f = new VF.Formatter(); voices.forEach(o => f.joinVoices([o.v]));
+      f.format(voices.map(o => o.v), Math.max(40, x + w - startX - 22));
+      voices.forEach((o, k) => { o.v.draw(ctx, sts[k]); o.beams.forEach(q => q.setContext(ctx).draw()); });
+      ctx.closeGroup();
+      all.push(voices[0].ns);
+      if (labels) {
+        const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        t.setAttribute('x', (i ? x : startX) + 4); t.setAttribute('y', y + gap * staves.length + 18); t.setAttribute('font-size', 13); t.setAttribute('fill', '#b53a20'); t.setAttribute('font-family', 'Lexend,sans-serif');
+        const words = labels[b].split(' '), max = Math.floor((w - (i ? 0 : lead)) / 7); let row = '', dy = 0;
+        const put = s => { const q = document.createElementNS(t.namespaceURI, 'tspan'); q.setAttribute('x', t.getAttribute('x')); q.setAttribute('dy', dy); dy = 15; q.textContent = s; t.append(q); };
+        words.forEach(wd => { if ((row + ' ' + wd).length > max && row) { put(row); row = wd; } else row = row ? row + ' ' + wd : wd; }); put(row);
+        svg.append(t);
+      }
+    }
+  }
+  return { groups, notes: all, perLine };
+}
+const rhythmStaves = bars => [{ clef: 'percussion', bars: bars.map(b => b.map(d => d < 0 ? { d: -d, rest: true } : { d, p: [34] })) }];
+
+// ---- sound ----
+let AC = null, live = [];
+function audio() {
+  AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+  if (AC.state !== 'running') AC.resume();
+  return AC;
+}
+function hush() { live.forEach(o => { try { o.stop(); } catch (e) {} }); live = []; }
+function tone(freq, t, dur, vol, type = 'triangle') {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + .02); live.push(o);
+}
+function piano(m, t, dur, vol = .22) {
+  const f = 440 * Math.pow(2, (m - 69) / 12);
+  tone(f, t, dur + .35, vol); tone(f * 2, t, dur * .6 + .1, vol * .25, 'sine');
+}
+const click = (t, strong) => tone(strong ? 1500 : 950, t, .06, strong ? .4 : .2, 'square');
+// Turn an event's clock into the time the player was hearing, allowing for speaker delay
+function heardAt(ms) {
+  const s = AC.getOutputTimestamp ? AC.getOutputTimestamp() : null;
+  if (s && s.performanceTime > 0) return s.contextTime + (ms - s.performanceTime) / 1000;
+  return AC.currentTime - (AC.outputLatency || 0) - (performance.now() - ms) / 1000;
+}
