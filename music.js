@@ -284,7 +284,7 @@ function readPiano(bytes) {
   });
 }
 fetch('piano.mp3').then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(readPiano).catch(() => {});   // without it, the plain tone below is used
-const PIANO = 3.8;   // how loud the piano is next to the beat
+const PIANO = 3.4;   // how loud the piano is next to the beat
 // Starts a note and returns what is needed to end it
 function strike(m, t, vol) {
   const g = AC.createGain(), f = 440 * Math.pow(2, (m - 69) / 12); let o;
@@ -332,7 +332,7 @@ function knock(kind, t, vol) {
   const o = AC.createBufferSource(), g = AC.createGain(); o.buffer = k.buf; g.gain.value = vol;
   o.connect(g).connect(speaker().input); o.start(t); live.push(o);
 }
-const click = (t, strong) => knock(strong ? 'strong' : 'weak', t, strong ? .35 : .24);
+const click = (t, strong) => knock(strong ? 'strong' : 'weak', t, strong ? .4 : .275);
 // How long sound takes to reach the player. Some phones report nonsense, so anything unlikely counts as none.
 const soundDelay = () => AC.outputLatency > 0 && AC.outputLatency < .6 ? AC.outputLatency : 0;
 // An event's time in ms. Some devices stamp piano keys on another clock: then the moment it arrived is used.
