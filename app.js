@@ -4,7 +4,7 @@ let S = { opts: {}, days: {} };
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('barline-v1')) || {}); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const done = k => { const d = S.days[dayKey()] = S.days[dayKey()] || {}; d[k] = (d[k] || 0) + 1; save(); };
+const done = k => { const d = S.days[dayKey()] = S.days[dayKey()] || {}; d[k] = (d[k] || 0) + 1; save(); earn(k, d[k]); return d[k]; };
 
 // ---- options ----
 const SPEED = [['50', 'Slow'], ['66', 'Steady'], ['84', 'Brisk']];
@@ -88,9 +88,9 @@ const amount = d => { const q = Math.round(Math.abs(d) * 4) / 4, w = Math.floor(
 function tapResult(r) {
   const n = METRES[T.metre].n;
   if (!r.taps.length) { $('tapOut').innerHTML = '<p class="msg">No taps came through. Have another go.</p>'; return; }
-  done('tap');
-  const j = judge(T.bars, T.metre, r.taps, r.beat), off = j.lens.map(l => l == null ? null : l - n), bad = off.filter(d => d != null && Math.abs(d) >= .25);
+  const count = done('tap'), j = judge(T.bars, T.metre, r.taps, r.beat), off = j.lens.map(l => l == null ? null : l - n), bad = off.filter(d => d != null && Math.abs(d) >= .25);
   const known = off.filter(d => d != null).length, worst = off.reduce((a, d, i) => d != null && (a < 0 || Math.abs(d) > Math.abs(off[a])) ? i : a, -1);
+  keptGoing(r.taps, j.want, r.barT * (T.bars.length - 1) - r.beat, count);
   let msg, tip;
   if (known < off.length) { msg = 'Some bars had no clear beat one.'; tip = 'Aim for a tap right on each “one”, even if the notes in between go astray.'; }
   else if (!bad.length) { msg = 'Every bar came out even.'; tip = j.hit === j.want && !j.extra ? pulseTip() : 'A note or two went missing or crept in, but you held the beat, which matters more.'; }
@@ -337,6 +337,7 @@ $('plNew').onclick = newPlay;
 const PLAN = [['tap', 'Tap the rhythm', 'Keep every bar the same length', 3], ['hunt', 'Find the barlines', 'See where each bar begins', 3], ['shapes', 'Spot the shape', 'Intervals, chords and arpeggios', 5], ['ear', 'Jumps by ear', 'Hear it, name it, sing it', 3], ['play', 'Play a phrase', 'Alone, then with the app', 2]];
 const HOME = { metre: '3/4', key: 'G', staves: [{ clef: 'treble', bars: [[{ d: 4, p: [32] }, { d: 4, p: [34] }, { d: 4, p: [36] }], [{ d: 8, p: [39] }, { d: 4, p: [36] }], [{ d: 2, p: [35] }, { d: 2, p: [34] }, { d: 4, p: [33] }, { d: 4, p: [31] }], [{ d: 12, p: [32] }]] }] };
 function showToday() {
+  paintPetCard();
   const d = S.days[dayKey()] || {};
   drawMusic($('homeStave'), HOME);
   $('plan').innerHTML = PLAN.map(([k, t, s, n]) => `<button data-go="${k}"><span><b>${t}</b><small>${s}</small></span><span class="dots" role="img" aria-label="${Math.min(d[k] || 0, n)} of ${n} done">${Array.from({ length: n }, (_, i) => `<i class="${i < (d[k] || 0) ? 'f' : ''}"></i>`).join('')}</span></button>`).join('');
@@ -347,11 +348,12 @@ function showToday() {
 }
 const VIEWS = { today: [showToday], tap: [() => T ? drawTap() : newTap(), newTap, 'tap'], hunt: [() => H ? drawHunt() : newHunt(), newHunt, 'hunt'], shapes: [() => Q ? drawShape() : newShape(), newShape, 'sh'], ear: [() => E ? drawEar() : newEar(), newEar, 'ear'], play: [() => P ? drawPlay() : newPlay(), newPlay, 'pl'] };
 let view = '';
+VIEWS.cage = [showCage];
 function go(v) {
   if (!VIEWS[v]) v = 'today';
-  stopRun(); hush(); view = v;
+  stopRun(); hush(); leaveCage(); view = v;
   Object.keys(VIEWS).forEach(k => { $(k).hidden = k !== v; });
-  document.querySelectorAll('nav button').forEach(b => b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('header [data-go]:not(.logo)').forEach(b => b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   VIEWS[v][0]();
   try { history.replaceState(null, '', '#' + v); } catch (e) {}
   scrollTo(0, 0);
@@ -362,6 +364,7 @@ showOpts('hunt', newHunt);
 showOpts('sh', newShape);
 showOpts('ear', newEar);
 showOpts('pl', k => { stopRun(); if (k !== 'bpm' && k !== 'van') newPlay(); });
+paintStars();
 go(location.hash.slice(1));
 let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; if (!run) VIEWS[view][0](); });

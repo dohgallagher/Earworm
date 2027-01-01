@@ -9,9 +9,11 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="pet.css">
 </head>
 <body>
 <header><button id="home" class="logo" data-go="today">Earworm</button>
+<button id="starBtn" data-go="cage">★</button>
 <nav id="nav" aria-label="Activities">
 <button data-go="tap">Tap</button><button data-go="hunt">Barlines</button><button data-go="shapes">Shapes</button><button data-go="ear">Ear</button><button data-go="play">Play</button>
 </nav></header>
@@ -22,6 +24,7 @@
 <div class="card" id="homeStave" aria-hidden="true"></div>
 <div id="plan"></div>
 <button class="big" id="next">Start</button>
+<button id="petCard" data-go="cage"></button>
 <p class="soft" id="days"></p>
 </section>
 
@@ -81,9 +84,13 @@
 <div id="plOut" aria-live="polite"></div>
 </section>
 
+<section id="cage" hidden></section>
+
 </main>
+<div id="toast" role="status"></div>
 <script src="vexflow.js"></script>
 <script src="music.js"></script>
+<script src="pet.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
