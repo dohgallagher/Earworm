@@ -14,6 +14,8 @@ Plain HTML, CSS and JavaScript with no build step. `music.js` makes and draws th
 
 **Connect piano**, at the foot of the first page, shows each note from a digital piano plugged in by USB. It uses Web MIDI, so it needs Chrome or Edge, a secure (https) address and the player's permission.
 
-Progress stays in the browser's localStorage (`earworm-v1`) on each device. Nothing is sent anywhere.
+Progress stays in the browser's localStorage (`earworm-v1`) on each device. Nothing is sent anywhere unless sharing is turned on.
+
+**Share between devices**, also at the foot of the first page, keeps one save on two or more devices. One device makes a private code and the others enter it once. The save is encrypted on the device with a key made from the code, then kept in Firestore, so the database holds nothing readable. Changes made offline on several devices are merged, not overwritten. The merge rules are in `sync.js`, and `firestore.rules` is the copy of the database's security rules (paste it into the Firebase console if it changes).
 
 Uses [VexFlow](https://github.com/0xfe/vexflow) 4.2.5 (MIT) and the Lexend typeface (SIL Open Font License).

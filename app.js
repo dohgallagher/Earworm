@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const KEY = 'earworm-v1';
 let S = { opts: {}, days: {} };
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('barline-v1')) || {}); } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const save = () => { syncSoon(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const done = k => { const d = S.days[dayKey()] = S.days[dayKey()] || {}; d[k] = (d[k] || 0) + 1; save(); earn(k, d[k]); return d[k]; };
 
@@ -436,6 +436,7 @@ function go(v) {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 VIEWS.piano = [showPiano];
+VIEWS.sync = [showSync];
 showOpts('tap', k => { stopRun(); if (k === 'metre' || k === 'level') newTap(); });
 showOpts('hunt', newHunt);
 showOpts('sh', newShape);

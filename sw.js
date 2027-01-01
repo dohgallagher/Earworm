@@ -1,6 +1,6 @@
 // Network first, so updates arrive straight away; saved copy when offline.
 const CACHE = 'earworm';
-const FILES = ['./', 'index.html', 'style.css', 'pet.css', 'music.js', 'app.js', 'pet.js', 'vexflow.js', 'lexend.woff2', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'style.css', 'pet.css', 'music.js', 'app.js', 'pet.js', 'sync.js', 'vexflow.js', 'lexend.woff2', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
