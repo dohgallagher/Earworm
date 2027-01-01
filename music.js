@@ -9,7 +9,7 @@ const CELLS = {
   1: [[4], [4], [2, 2], [8]],
   2: [[4], [2, 2], [8], [6, 2], [6, 2], [-4]],
   3: [[4], [2, 2], [6, 2], [2, 1, 1], [1, 1, 2], [1, 1, 1, 1], [3, 1], [2, 4, 2], [-4]],
-  s: [[4], [2, 2], [8], [6, 2], [2, 1, 1], [1, 1, 1, 1]]   // simple semiquaver patterns
+  s: [[4], [2, 2], [8], [6, 2], [2, 1, 1], [1, 1, 1, 1], [3, 1], [2, -2]]   // simple semiquaver patterns and quaver rests
 };
 const CELLS38 = [[2], [2], [2, 2], [4], [1, 1]];
 const CELLS68 = [[6], [2, 2, 2], [2, 2, 2], [4, 2], [4, 2]];
@@ -34,7 +34,7 @@ function makeRhythm(metre, level, bars = 4) {
     const b = makeBar(metre, level);
     if (b.length > 1 && String(b) !== String(r[r.length - 1])) r.push(b);
   }
-  r.push([METRES[metre].bar]);
+  r.push(metre === '4/4' && level === '1' ? [8, -8] : [METRES[metre].bar]);   // no semibreves until Grade 2
   return r;
 }
 
