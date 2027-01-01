@@ -46,7 +46,7 @@ function stopRun() { if (!run) return; cancelAnimationFrame(run.raf); hush(); do
 function beatsRow(id, metre) { $(id).innerHTML = Array.from({ length: METRES[metre].n }, (_, i) => `<i class="${i ? '' : 'one'}">${i + 1}</i>`).join(''); }
 const clockGap = () => performance.now() / 1000 - AC.currentTime;
 // Seconds since bar 1 began, as the player heard it, for something that happened at ms
-const runTime = (ms, r = run) => r.byClock ? eventMs(ms) / 1000 - r.base - soundDelay() - r.start : heardAt(ms) - r.start;
+const runTime = (ms, r = run) => heardAt(ms) - r.start;
 // Keep the screen on during a run: nothing touches it while someone is at the piano
 let awake = null, sleepTimer = 0;
 async function stayAwake() {
@@ -59,7 +59,7 @@ let lastRun = '';
 const noteRun = (r, how) => { lastRun = `Last run ended ${how}. Sound: ${AC.state}, reported delay ${(AC.outputLatency || 0).toFixed(2)} s, behind by ${(clockGap() - r.base).toFixed(2)} s.`; };
 // Counts in one bar, then runs the bars. pulse: all | one | fade | none. lead: false starts with no count-in
 function startRun({ metre, bars, bpm, pulse, beatsId, lead = true, onbar, onend, onstop }) {
-  stopRun(); audio(); hush();
+  stopRun(); audio(); hush(); stalled = null;
   const m = METRES[metre], beat = 60 / bpm, barT = beat * m.n, tick = beat / m.beat;
   const t0 = AC.currentTime + .25, start = lead ? t0 + barT : t0, dots = beatsId ? [...$(beatsId).children] : [];
   const heard = (b, i) => b < 0 || pulse === 'all' || (pulse === 'one' && !i) || (pulse === 'fade' && b < bars / 2);
@@ -71,7 +71,7 @@ function startRun({ metre, bars, bpm, pulse, beatsId, lead = true, onbar, onend,
     if (run !== me) return;
     // The sound's own clock leads. If it stalls, which phones can do, the run carries on by the device's clock so that it always ends.
     if (!me.byClock) {
-      if (clockGap() - me.base > 1) { me.byClock = true; hush(); AC.resume(); }
+      if (clockGap() - me.base > 1) { me.byClock = true; stalled = me.base; hush(); AC.resume(); }
       else if (AC.currentTime > was && AC.currentTime < t0 + barT) me.base = clockGap();   // sound can be slow to start
       was = AC.currentTime;
     }
@@ -172,7 +172,7 @@ function tapped(e) {
   p.classList.add('hit'); setTimeout(() => p.classList.remove('hit'), 90);
   audio(); if (p === $('pad')) piano(67, AC.currentTime, .12, .18); else click(AC.currentTime, false);   // a tap that won't clash with the tune
   if (!run) return;
-  const t = runTime(e.timeStamp);
+  const t = heardAt(e.timeStamp) - run.start;
   if (t > -run.beat * .5) run.taps.push(t);
 }
 ['pad', 'btPad'].forEach(id => $(id).addEventListener('pointerdown', e => { e.preventDefault(); tapped(e); }));

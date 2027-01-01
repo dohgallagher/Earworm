@@ -275,8 +275,10 @@ const soundDelay = () => AC.outputLatency > 0 && AC.outputLatency < .6 ? AC.outp
 // An event's time in ms. Some devices stamp piano keys on another clock: then the moment it arrived is used.
 const eventMs = ms => { const now = performance.now(); return ms > now - 1000 && ms < now + 50 ? ms : now; };
 // Turn an event's clock into the time the player was hearing, allowing for speaker delay
+let stalled = null;   // set by startRun when the sound's clock has stopped: how far the device's clock was ahead of it, in seconds
 function heardAt(ms) {
   ms = eventMs(ms);
+  if (stalled !== null) return ms / 1000 - stalled - soundDelay();
   const plain = AC.currentTime - soundDelay() - (performance.now() - ms) / 1000, s = AC.getOutputTimestamp ? AC.getOutputTimestamp() : null;
   const exact = s && s.performanceTime > 0 ? s.contextTime + (ms - s.performanceTime) / 1000 : NaN;
   return Math.abs(exact - plain) < .6 ? exact : plain;
