@@ -6,7 +6,7 @@ const { syncSoon, showSync } = (() => {
 // The Firebase web config. These values are public; firestore.rules is what protects the data. null turns sharing off.
 const CLOUD = { projectId: 'earworm-259fc', apiKey: 'AIzaSyDc8cb_Hu_nOeBoBWbXtSXxJj3JS7jTbP8' };
 const ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', SIZE = 20;   // no 0, 1, I, L or O, which are easily mixed up. 20 characters is about 99 bits
-const rules = () => typeof petRules === 'object' ? petRules : { WELCOME: 10, PLAN_BONUS: 5, costOf: () => 0 };
+const rules = () => typeof petRules === 'object' ? petRules : { WELCOME: 0, PLAN_BONUS: 5, costOf: () => 0 };
 const clone = x => x === undefined ? x : JSON.parse(JSON.stringify(x));
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const text = x => JSON.stringify(x, (k, v) => isObj(v) ? Object.fromEntries(Object.keys(v).sort().map(n => [n, v[n]])) : v);
