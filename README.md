@@ -2,15 +2,15 @@
 
 Five-minute piano sight-reading practice, aimed at roughly Grade 3 to 4. Works in any modern browser and installs to the home screen on Android and ChromeOS.
 
-- **Tap the rhythm**: tap against a pulse that can fade away, then see whether each bar came out the same length.
-- **Find the barlines**: add the missing barlines using the time signature.
-- **Spot the shape**: intervals, chord inversions, scale or arpeggio, and chord names.
+- **Tap the rhythm**: tap against a pulse that can fade away, then see each bar drawn against the written notes, measured from the player's own beat one.
+- **Find the barlines**: add the missing barlines using the time signature. A first miss shows what each bar adds up to, then there is a second try.
+- **Spot the shape**: intervals, chord inversions, scale or arpeggio, and chord names. The pattern is marked on the stave after answering, or before it as a clue.
 - **Jumps by ear**: hear an interval, name it, then sing it back and check.
 - **Play a phrase**: read a new four-bar phrase at the piano while the bars vanish behind you: first alone with just the pulse, then with the app playing along. The order is a setting, and lives in `GOES` in `app.js`.
 
 Finishing and keeping going earns stars, whatever the answers were. Stars buy toys, floors, treats and outfits for a cartoon hamster, which can be watched in its cage.
 
-Plain HTML, CSS and JavaScript with no build step. `music.js` makes and draws the music and plays sound; `app.js` runs the activities; `pet.js` and `pet.css` are the hamster, its cage and the stars. Serve with GitHub Pages from the root of `main`.
+Plain HTML, CSS and JavaScript with no build step. `music.js` makes and draws the music and plays sound; `app.js` runs the activities; `feedback.js` draws what is shown after an answer; `pet.js` and `pet.css` are the hamster, its cage and the stars. Serve with GitHub Pages from the root of `main`.
 
 **Connect piano**, at the foot of the first page, shows each note from a digital piano plugged in by USB. It uses Web MIDI, so it needs Chrome or Edge, a secure (https) address and the player's permission.
 

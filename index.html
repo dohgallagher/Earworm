@@ -66,7 +66,8 @@
 <div class="card" id="shCard"><div id="shStave"></div></div>
 <div id="shAns" class="answers"></div>
 <div id="shOut" aria-live="polite"></div>
-<div class="row"><button class="big" id="shNext" hidden>Next</button><button id="shHear">Hear it</button></div>
+<div class="row"><button class="big" id="shNext" hidden>Next</button><button id="shClue">Show a clue</button><button id="shHear">Hear it</button></div>
+<div class="card compare" id="shCompare" hidden></div>
 </section>
 
 <section id="ear" hidden>
@@ -77,6 +78,7 @@
 <div id="earAns" class="answers"></div>
 <div class="card" id="earCard" hidden><div id="earStave"></div></div>
 <div id="earOut" aria-live="polite"></div>
+<div id="earSteps" hidden><div id="earStairs"></div><div class="row"><button id="earWalk">Step through the notes between</button></div></div>
 <div id="earSing" hidden>
 <p id="earSingLead">Now sing it. Take the first note, sing both, then check.</p>
 <div class="row"><button id="earFirst">First note</button><button id="earCheck">Check</button></div>
@@ -103,6 +105,7 @@
 <div id="toast" role="status"></div>
 <script src="vexflow.js"></script>
 <script src="music.js"></script>
+<script src="feedback.js"></script>
 <script src="pet.js"></script>
 <script src="app.js"></script>
 </body>
