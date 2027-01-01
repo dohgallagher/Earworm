@@ -1,7 +1,7 @@
 // Opens straight from the saved copy, so a weak signal or none makes no difference. Each time the app opens, a fresh copy is
 // fetched in the background. All the files are swapped together, and the page is told, so an old file never meets a new one.
 const CACHE = 'earworm';
-const FILES = ['./', 'index.html', 'style.css', 'pet.css', 'music.js', 'feedback.js', 'beat.js', 'app.js', 'listen.js', 'pet.js', 'progress.js', 'sync.js', 'vexflow.js', 'lexend.woff2', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'style.css', 'pet.css', 'music.js', 'feedback.js', 'beat.js', 'app.js', 'listen.js', 'roll.js', 'pet.js', 'progress.js', 'sync.js', 'vexflow.js', 'lexend.woff2', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 const fresh = f => fetch(new Request(f, { cache: 'no-cache', signal: AbortSignal.timeout(60000) })).then(r => { if (!r.ok) throw new Error(f); return r; });
 const same = async (a, b) => { const [x, y] = await Promise.all([a, b].map(async r => new Uint8Array(await r.clone().arrayBuffer()))); return x.length === y.length && x.every((v, i) => v === y[i]); };
 let busy = null;

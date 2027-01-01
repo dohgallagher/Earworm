@@ -17,7 +17,7 @@ It opens from a saved copy on the device, so it works without a signal after the
 
 Plain HTML, CSS and JavaScript with no build step. `music.js` makes and draws the music and plays sound; `app.js` runs the activities; `progress.js` chooses what comes next and remembers results; `feedback.js` draws what is shown after an answer; `pet.js` and `pet.css` are the hamster, its cage and the stars. Serve with GitHub Pages from the root of `main`.
 
-**Connect piano**, at the foot of the first page, shows each note from a digital piano plugged in by USB. Once connected, **Play a phrase** follows what was played and afterwards says how the beat went, then where any pauses were, then, if asked, which notes differed. `listen.js` does the matching. It uses Web MIDI, so it needs Chrome or Edge, a secure (https) address and the player's permission.
+**Connect piano**, at the foot of the first page, shows each note from a digital piano plugged in by USB. Once connected, **Play a phrase** follows what was played and afterwards says how the beat went, then where any pauses were, then, if asked, shows the music over a piano roll with what was played laid over what was written (`roll.js`). `listen.js` does the matching. It uses Web MIDI, so it needs Chrome or Edge, a secure (https) address and the player's permission.
 
 Progress stays in the browser's localStorage (`earworm-v1`) on each device. Nothing is sent anywhere unless sharing is turned on.
 
