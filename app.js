@@ -102,7 +102,7 @@ function newTap() { stopRun(); const want = nextSpec('tap') || {}, metre = metre
   }
   T.bars = timed(T.notes, metre, T.up); T.counted = T.helped = false;
   const extra = [T.notes.flat().some(x => x.tie) && 'A curved line ties two notes into one: tap once and hold.', T.up && sayUpbeat(metre)].filter(Boolean).join(' ');
-  $('tapLead').textContent = T.ph ? 'This one is a tune. Hear it in your head as you tap its rhythm. ' + extra : extra || 'Count the beats in your head, not the notes. Every bar should last the same time.';
+  $('tapLead').textContent = T.ph ? 'This one is a tune. Hear it in your head as you tap its rhythm. ' + extra : (extra || 'Count the beats in your head, not the notes. Every bar should last the same time.') + ' Hold each note down for as long as it lasts.';
   $('tapOut').textContent = ''; drawTap(); }
 const sayUpbeat = metre => `It starts with an upbeat: after the count-in, let one more bar go by and come in near the end of it, on ${metre === '6/8' ? 'the last quaver' : METRES[metre].word === 'quaver' ? 'quaver ' + METRES[metre].n : 'beat ' + METRES[metre].n}.`;
 const barName = (i, up) => up ? (i ? 'Bar ' + i : 'Upbeat') : 'Bar ' + (i + 1);
@@ -122,19 +122,20 @@ function paintCounts() {
 $('tapCount').onclick = () => { T.counted = !T.counted; paintCounts(); };
 function tapResult(r) {
   if (!r.taps.length) { $('tapOut').innerHTML = '<p class="msg">No taps came through. Have another go.</p>'; return; }
-  const j = Feedback.judgeTaps(T.bars, T.metre, r.taps, r.beat), count = done('tap');
+  const j = Feedback.judgeTaps(T.bars, T.metre, r.taps, r.beat, { notes: T.notes, ends: r.ends || [] }), count = done('tap');
   report('tap', { r: T.helped ? Math.min(1, j.mark) : j.mark, tag: T.metre, off: j.off, level: opt('tap', 'level'), pulse: opt('tap', 'pulse'), bars: T.bars });
   keptGoing(r.taps, j.want, r.barT * (T.bars.length - 1) - r.beat, count);
   const lost = j.rows.some(x => x.off == null), worst = j.rows.reduce((a, x, i) => x.off != null && (a < 0 || Math.abs(x.off) > Math.abs(j.rows[a].off)) ? i : a, -1), w = j.rows[worst];
   let msg, tip;
-  if (!j.bad.length) { msg = 'Every bar came out even.'; tip = !j.slips ? pulseTip() : 'A note or two went missing or crept in, but you held the beat, which matters more.'; }
+  if (!j.bad.length) { msg = 'Every bar came out even.'; tip = !j.slips ? pulseTip() : 'A note or two went missing or crept in, but you held the beat, which matters more.';
+    tip += ' ' + Feedback.holdTip(j, T.metre, i => T.up && !i ? 'the upbeat' : barName(i, T.up).toLowerCase()); }   // one thing at a time: note lengths wait until the bars are even
   else if (w && Math.abs(w.off) >= Feedback.EVEN) {
     msg = `${T.up && !worst ? 'The upbeat' : barName(worst, T.up)} came out about ${Feedback.amount(w.off, T.metre)} ${w.off < 0 ? 'short' : 'long'}.`;
     tip = Feedback.culprit(w, T.metre) + ' ' + (w.off < 0 ? 'Keep saying the numbers through the longer notes.' : 'Say the numbers out loud and let the beat carry you past it.');
   } else if (lost) { msg = 'Some bars had no clear start.'; tip = 'Aim to land the first tap of every bar, even if the notes in between go astray.'; }
   $('tapOut').innerHTML = `<p class="msg">${msg}</p><p class="soft">${tip}</p>${Feedback.tapPicture(j, T.metre, T.notes, i => barName(i, T.up))}<div class="row"><button id="tapMine">Hear your taps with the beat</button><button id="tapAgain">Same rhythm again</button><button id="tapOn">New rhythm</button></div>`;
   const { bars, metre } = T, bpm = 60 / r.beat;
-  $('tapMine').onclick = () => Feedback.hearTaps(bars, metre, bpm, r.taps);
+  $('tapMine').onclick = () => Feedback.hearTaps(bars, metre, bpm, r.taps, r.ends);
   $('tapAgain').onclick = () => { scrollTo(0, 0); $('tapGo').click(); };
   $('tapOn').onclick = () => { scrollTo(0, 0); newTap(); };
   $('tapOut').scrollIntoView({ block: 'nearest' });
@@ -147,21 +148,36 @@ $('tapGo').onclick = () => {
   startRun({ metre: T.metre, bars: T.bars.length, bpm: +opt('tap', 'bpm'), pulse: opt('tap', 'pulse'), beatsId: 'tapBeats', onbar: b => keepInView($('tapStave'), T.drawn, b), onstop: reset, onend: r => { reset(); tapResult(r); } });
 };
 const onPad = () => !$('tap').hidden ? $('pad') : !$('beat').hidden && !$('btPad').hidden ? $('btPad') : null;   // the pad on the page, if there is one
-function tapped(e) {
-  const p = onPad();
-  p.classList.add('hit'); setTimeout(() => p.classList.remove('hit'), 90);
-  audio(); if (p === $('pad')) piano(67, AC.currentTime, .12, .18); else click(AC.currentTime, false);   // a tap that won't clash with the tune
+// Presses still down, by finger or key. Each is a function to call with the time it was let go, or null if that isn't known.
+const presses = new Map();
+function letGo(id, ms) { const f = presses.get(id); if (f) { presses.delete(id); f(ms); } }
+function tapped(e, id) {
+  const p = onPad(); let quiet = null;
+  letGo(id, null); p.classList.add('hit');
+  presses.set(id, () => { if (!presses.size) p.classList.remove('hit'); if (quiet) quiet(); });
+  audio(); if (p === $('pad')) quiet = pianoDown(67); else click(AC.currentTime, false);   // a tap that won't clash with the tune
   if (!run) return;
   const t = heardAt(e.timeStamp) - run.start;
-  if (t > -run.beat * .5) run.taps.push(t);
+  if (t <= -run.beat * .5) return;
+  const r = run, n = r.taps.push(t) - 1, up = presses.get(id);
+  r.ends = r.ends || []; r.ends[n] = null;
+  presses.set(id, ms => { up(ms); if (ms != null && run === r) r.ends[n] = Math.max(t, typeof runTime === 'function' ? runTime(ms) : heardAt(ms) - r.start); });
 }
-['pad', 'btPad'].forEach(id => $(id).addEventListener('pointerdown', e => { e.preventDefault(); tapped(e); }));
+['pad', 'btPad'].forEach(id => {
+  $(id).addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); tapped(e, e.pointerId); });
+  // Holding a note is not a long press: no menu, and no buzz from the phone
+  $(id).addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  $(id).addEventListener('contextmenu', e => e.preventDefault());
+});
+addEventListener('pointerup', e => letGo(e.pointerId, e.timeStamp));
+addEventListener('pointercancel', e => letGo(e.pointerId, null));
+addEventListener('blur', () => [...presses.keys()].forEach(id => letGo(id, null)));
 document.addEventListener('keydown', e => {
   if (e.code !== 'Space' || !onPad() || /SELECT/.test(e.target.tagName)) return;
   if (!run && e.target.tagName === 'BUTTON' && e.target !== onPad()) return;
-  e.preventDefault(); if (!e.repeat) tapped(e);
+  e.preventDefault(); if (!e.repeat) tapped(e, 'space');
 });
-document.addEventListener('keyup', e => { if (e.code === 'Space' && run && onPad()) e.preventDefault(); });
+document.addEventListener('keyup', e => { if (e.code === 'Space') letGo('space', e.timeStamp); if (e.code === 'Space' && run && onPad()) e.preventDefault(); });
 $('tapHear').onclick = () => T.ph ? hearStaves(T.ph, +opt('tap', 'bpm')) : hearRhythm(T.notes, T.metre, +opt('tap', 'bpm'), T.up);
 $('tapNew').onclick = newTap;
 

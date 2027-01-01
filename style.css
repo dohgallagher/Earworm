@@ -23,7 +23,7 @@ h1{font-size:clamp(28px,5vw,38px);line-height:1.1;margin:0 0 10px;font-weight:65
 select{background:var(--deep);color:#fff;font-size:16px;padding:6px 10px}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
 .big{background:var(--sun);border-color:var(--sun);color:#1b2a2e;font-weight:650;padding-inline:24px}
-.pad{width:100%;min-height:120px;background:var(--coral);border-color:var(--coral);color:#2b0f08;font-weight:650;font-size:20px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.pad{width:100%;min-height:120px;background:var(--coral);border-color:var(--coral);color:#2b0f08;font-weight:650;font-size:20px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .pad.hit{background:#ffb3a1}
 /* The pulse and the buttons stay on the screen however long the music is */
 .dock{position:sticky;bottom:0;z-index:2;background:var(--bg);padding-bottom:10px}.dock .row{margin:10px 0 0}.dock .pad{min-height:104px}
@@ -48,7 +48,8 @@ select{background:var(--deep);color:#fff;font-size:16px;padding:6px 10px}
 .roll i{position:absolute;box-sizing:border-box;font-style:normal}
 .roll .g{top:0;height:100%;width:1px;background:#2b6472}.roll .end{width:0;background:none;border-left:2px dashed var(--soft)}
 .rolls .w{background:#9dbec6;border-radius:4px}.rolls .rest{background:none;border:1.5px dashed #9dbec6}.rolls .held{background:#9dbec6;opacity:.5}
-.rolls .m{background:var(--even);border-radius:4px;color:#1b2a2e}.rolls .short{background:var(--short)}.rolls .long{background:var(--long)}
+.rolls .m{border-radius:4px;--tone:var(--even);background:linear-gradient(90deg,var(--tone) var(--down,100%),color-mix(in srgb,var(--tone) 38%,var(--deep)) var(--down,100%))}.rolls .short{--tone:var(--short)}.rolls .long{--tone:var(--long)}.rolls .let{--down:0%}
+.roll u{width:16px;height:16px;border-radius:50%;background:var(--deep);color:#fff;font-size:14px;line-height:15px;text-align:center;text-decoration:none}
 .roll .w,.roll .m{border-right:2px solid var(--deep);background-clip:padding-box}
 .roll .w{top:4px;height:12px}.roll .rest{border-right-width:1.5px;border-right-color:#9dbec6}
 .roll .m{top:20px;height:22px;display:grid;place-items:center;font-size:16px;font-weight:700;line-height:1}.roll .open{width:10px}

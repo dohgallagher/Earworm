@@ -269,6 +269,22 @@ function piano(m, t, dur, vol = .22) {
   const f = 440 * Math.pow(2, (m - 69) / 12);
   tone(f, t, dur + .35, vol); tone(f * 2, t, dur * .6 + .1, vol * .25, 'sine');
 }
+// A piano note that lasts until the function it returns is called
+function pianoDown(m, vol = .18) {
+  const f = 440 * Math.pow(2, (m - 69) / 12), t = AC.currentTime, g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(vol * .15, t + 5);
+  g.connect(AC.destination);
+  const os = [[f, 'triangle', 1], [f * 2, 'sine', .25]].map(([freq, type, v]) => {
+    const o = AC.createOscillator(), h = AC.createGain(); o.type = type; o.frequency.value = freq; h.gain.value = v;
+    o.connect(h).connect(g); o.start(t); o.stop(t + 12); live.push(o); return o;
+  });
+  return () => {
+    const now = AC.currentTime;
+    if (g.gain.cancelAndHoldAtTime) g.gain.cancelAndHoldAtTime(now); else { const v = g.gain.value; g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(v, now); }
+    g.gain.setTargetAtTime(0.0001, now, .07);
+    os.forEach(o => { try { o.stop(now + .5); } catch (e) {} });
+  };
+}
 const click = (t, strong) => tone(strong ? 1500 : 950, t, .06, strong ? .4 : .2, 'square');
 // Turn an event's clock into the time the player was hearing, allowing for speaker delay
 function heardAt(ms) {

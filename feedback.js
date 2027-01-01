@@ -28,11 +28,16 @@ function align(want, got, beat) {
   return out;
 }
 // Each bar is measured from the player's own beat one, in beats. The last bar is one long note, so it only ends the bar before.
-function judgeTaps(bars, metre, taps, beat) {
+// held: when given, what is needed to judge how long notes were held: { notes: the written bars, ends: when each tap was let go, if known }
+function judgeTaps(bars, metre, taps, beat, held) {
   const m = METRES[metre], notes = []; let at = 0;
   bars.forEach((b, i) => { let t = 0; b.forEach(d => { if (d > 0) notes.push({ bar: i, t: t / m.beat, at: at / m.beat, d }); t += Math.abs(d); at += Math.abs(d); }); });
   const hit = align(notes.map(x => x.at * beat), taps, beat);
   notes.forEach((x, i) => { x.tap = hit[i] < 0 ? null : taps[hit[i]] / beat; });
+  if (held) {
+    const lens = soundLengths(held.notes);
+    notes.forEach((x, i) => { const e = hit[i] < 0 ? null : held.ends[hit[i]]; x.len = lens[i].d / m.beat; x.sounds = lens[i].d; x.tied = lens[i].tied; x.rest = lens[i].rest; x.up = e == null ? null : e / beat; });
+  }
   const used = new Set(hit), extra = taps.map(t => t / beat).filter((t, i) => !used.has(i));
   const rows = bars.slice(0, -1).map((durs, i) => {
     const all = notes.filter(x => x.bar === i), next = notes.find(x => x.bar === i + 1), got = all.filter(x => x.tap != null), one = all[0].tap;
@@ -42,15 +47,48 @@ function judgeTaps(bars, metre, taps, beat) {
     const marks = [...got, ...(stop != null ? [{ t: m.n, tap: stop }] : [])];
     const blocks = marks.slice(0, -1).map((x, k) => {
       const y = marks[k + 1], held = y.tap - x.tap, due = y.t - x.t;
-      return { from: x.tap - zero, held, due, off: held - due, d: Math.abs(due * m.beat - x.d) < .01 ? x.d : 0 };
+      return { from: x.tap - zero, down: x.up == null ? null : x.up - x.tap, held, due, off: held - due, d: Math.abs(due * m.beat - x.d) < .01 ? x.d : 0 };
     });
-    return { durs, blocks, missed: all.filter(x => x.tap == null).map(x => x.t), extra: extra.filter(t => t > zero && t < (stop != null ? stop : zero + m.n)).map(t => t - zero),
+    const before = notes[notes.indexOf(all[0]) - 1], carry = first > 0 && before && before.tied && before.up != null ? Math.min(before.up - zero, got[0].tap - zero) : 0;   // still held from the bar before
+    return { durs, blocks, carry, missed: all.filter(x => x.tap == null).map(x => x.t), extra: extra.filter(t => t > zero && t < (stop != null ? stop : zero + m.n)).map(t => t - zero),
       last: stop == null ? got[got.length - 1].tap - zero : null, off: one == null || stop == null ? null : stop - zero - m.n };
   });
   const bad = rows.map((r, i) => r.off == null || Math.abs(r.off) >= EVEN ? i : -1).filter(i => i >= 0), hits = hit.filter(j => j >= 0).length;
   const slips = notes.length - hits + extra.length;
   const known = rows.filter(r => r.off != null), off = known.length ? known.reduce((t, r) => t + Math.abs(r.off), 0) / known.length : null;   // average bar error in beats
-  return { rows, bad, slips, off, want: notes.length, hit: hits, mark: bad.length > 1 || hits < notes.length / 2 ? 0 : bad.length || slips > 1 ? 1 : 2 };
+  return { rows, bad, slips, off, holds: held ? judgeHolds(notes) : null, want: notes.length, hit: hits, mark: bad.length > 1 || hits < notes.length / 2 ? 0 : bad.length || slips > 1 ? 1 : 2 };
+}
+// For each note struck: how long it sounds, with any tied notes added, and whether a rest follows
+function soundLengths(notes) {
+  const all = notes.flat(), out = [];
+  all.forEach((x, i) => {
+    if (x.rest || x.tie) return;
+    let d = x.d, k = i + 1; while (all[k] && all[k].tie) d += all[k++].d;
+    out.push({ d, tied: k > i + 1, rest: !!(all[k] && all[k].rest) });
+  });
+  return out;
+}
+// How long notes of a crotchet or more were held. This never changes the mark: even bars are what the exercise is about.
+// A finger has to lift before it can tap again, so letting go a little early is fine. A note is measured against the gap the player
+// left for it, so an uneven bar isn't counted twice.
+function judgeHolds(notes) {
+  const seen = notes.slice(0, -1).map((x, i) => {
+    if (x.tap == null || x.up == null || notes[i + 1].tap == null) return null;
+    const down = x.up - x.tap, gap = notes[i + 1].tap - x.tap, room = Math.min(x.len, gap);
+    return { ...x, down, ratio: down / room, lack: Math.max(.6 * room, room - .5) - down, over: x.rest ? down - x.len : 0 };
+  }).filter(Boolean), long = seen.filter(x => x.sounds >= 4);
+  if (!long.length) return null;
+  const mid = long.map(x => x.ratio).sort((a, b) => a - b)[Math.floor(long.length / 2)];
+  const most = (a, f) => a.filter(x => f(x) > 0).sort((x, y) => f(y) - f(x))[0];
+  return { light: mid < .35, short: most(long, x => x.lack), over: most(seen, x => x.over - .35) };
+}
+// One sentence on note lengths, or nothing if they couldn't be measured
+function holdTip(j, metre, name) {
+  const h = j.holds; if (!h) return '';
+  if (h.light) return 'These were quick taps, which is fine for keeping the beat. Next, try staying down for as long as each note lasts.';
+  if (h.short) return `You let go of the ${h.short.tied ? 'tied note' : NAMES[h.short.sounds] || 'long note'} in ${name(h.short.bar)} after about ${amount(h.short.down, metre)}. It lasts ${amount(h.short.len, metre)}.`;
+  if (h.over) return `You held on into the rest in ${name(h.over.bar)}. Lift off when the note ends.`;
+  return 'You held the notes for their full length too.';
 }
 // What gets counted: the beat, except that dotted-crotchet beats are counted in quavers
 const unitOf = metre => METRES[metre].beat === 6 ? 2 : METRES[metre].beat, unitName = metre => unitOf(metre) === 2 ? 'quaver' : 'beat', per = metre => METRES[metre].beat / unitOf(metre);
@@ -62,7 +100,7 @@ const verdict = (off, metre) => off == null ? 'no clear beat one' : Math.abs(off
 // Where the time went in an uneven bar: the note furthest out, in the same direction as the bar
 function culprit(row, metre) {
   const b = row.blocks.filter(x => x.d && x.off * row.off > 0 && Math.abs(x.off) >= EVEN).sort((a, z) => Math.abs(z.off) - Math.abs(a.off))[0];
-  return b ? `Most of it was on the ${NAMES[b.d]}, which lasted about ${amount(b.held, metre)} instead of ${amount(b.due, metre)}.` : '';
+  return b ? `Most of it was on the ${NAMES[b.d]}, which got about ${amount(b.held, metre)} instead of ${amount(b.due, metre)}.` : '';
 }
 // notes: the written bars, to show held notes. name: what to call each bar
 function tapPicture(j, metre, notes, name) {
@@ -75,19 +113,19 @@ function tapPicture(j, metre, notes, name) {
     const held = k => notes[i][k] && notes[i][k].tie;
     const written = r.durs.map((d, k) => { const h = `<i class="w${held(k) ? ' held' : d < 0 ? ' rest' : ''}" style="left:${x(t / m.beat)}%;width:${x(Math.abs(d) / m.beat)}%"></i>`; t += Math.abs(d); return h; }).join('');
     const mine = r.blocks.map(b => { const c = Math.abs(b.off) < EVEN ? '' : b.off < 0 ? ' short' : ' long', a = Math.max(0, b.from);
-      return a >= full ? '' : `<i class="m${c}" style="left:${x(a)}%;width:${x(Math.min(full, b.from + b.held) - a)}%">${c ? (b.off < 0 ? '−' : '+') : ''}</i>`; }).join('');
+      return a >= full ? '' : `<i class="m${c}" style="left:${x(a)}%;width:${x(Math.min(full, b.from + b.held) - a)}%${b.down == null ? '' : `;--down:${(Math.min(1, Math.max(0, b.down / b.held)) * 100).toFixed(1)}%`}">${c ? `<u>${b.off < 0 ? '−' : '+'}</u>` : ''}</i>`; }).join('') + (r.carry > .05 ? `<i class="m" style="left:0;width:${x(r.carry)}%"></i>` : '');
     const dots = (r.last != null ? `<i class="m open" style="left:${x(r.last)}%"></i>` : '') + r.extra.map(t => `<i class="x" style="left:${x(t)}%"></i>`).join('') + r.missed.map(t => `<i class="o" style="left:${x(t)}%"></i>`).join('');
     return `<li><p><b>${name(i)}</b> ${verdict(r.off, metre)}</p><div class="roll" aria-hidden="true">${grid}${written}${mine}${dots}</div></li>`;
   }).join('');
   const has = f => j.rows.some(f), key = (c, t) => `<span><i class="${c}"></i>${t}</span>`, any = f => has(r => r.blocks.some(f));
-  return `<div class="rolls"><div class="counts" aria-hidden="true">${counts}</div><ol>${rows}</ol><div class="key">${key('w', 'Written')}${notes.flat().some(x => x.tie) ? key('w held', 'Held on, no new tap') : ''}${key('m', 'Yours')}${any(b => b.off <= -EVEN) ? key('m short', '− cut short') : ''}${any(b => b.off >= EVEN) ? key('m long', '+ held longer') : ''}${has(r => r.missed.length) ? key('o', 'No tap') : ''}${has(r => r.extra.length) ? key('x', 'Extra tap') : ''}</div></div>`;
+  return `<div class="rolls"><div class="counts" aria-hidden="true">${counts}</div><ol>${rows}</ol><div class="key">${key('w', 'Written')}${notes.flat().some(x => x.tie) ? key('w held', 'Held on, no new tap') : ''}${any(b => b.down != null) ? key('m', 'Yours, held down') + key('m let', 'Let go') : key('m', 'Yours')}${any(b => b.off <= -EVEN) ? key('m short', '− next tap early') : ''}${any(b => b.off >= EVEN) ? key('m long', '+ next tap late') : ''}${has(r => r.missed.length) ? key('o', 'No tap') : ''}${has(r => r.extra.length) ? key('x', 'Extra tap') : ''}</div></div>`;
 }
 // The player's own taps over a steady click, started together so that any delay drops out
-function hearTaps(bars, metre, bpm, taps) {
+function hearTaps(bars, metre, bpm, taps, ends = []) {
   stopRun(); audio(); hush();
   const m = METRES[metre], beat = 60 / bpm, t0 = AC.currentTime + .15, by = taps[0] - Math.max(0, Math.round(taps[0] / beat)) * beat;
   for (let i = 0; i < bars.length * m.n; i++) click(t0 + i * beat, i % m.n === 0);
-  taps.forEach((t, i) => piano(67, t0 + t - by, Math.min(1, (taps[i + 1] || t + 1) - t) * .8));
+  taps.forEach((t, i) => piano(67, t0 + t - by, ends[i] != null ? Math.max(.1, ends[i] - t) : Math.min(1, (taps[i + 1] || t + 1) - t) * .8));
 }
 
 // ---- find the barlines ----
@@ -190,5 +228,5 @@ function walk(e, el) {
   for (let i = 0; i < e.n; i++) piano(midi(e.p[0] + i * dir, e.key), t + i * STEP, STEP * .8);
   const s = el.querySelector('.stairs'); s.style.setProperty('--step', STEP + 's'); s.classList.remove('walk'); void s.offsetWidth; s.classList.add('walk');
 }
-return { EVEN, judgeTaps, tapPicture, hearTaps, amount, culprit, segments, barSize, total, counts, markBars, markShape, compare, stairs, walk };
+return { EVEN, judgeTaps, holdTip, tapPicture, hearTaps, amount, culprit, segments, barSize, total, counts, markBars, markShape, compare, stairs, walk };
 })();
