@@ -1,4 +1,4 @@
-// Shares one save between devices. Uses $, S, KEY, VIEWS, view and opt from app.js, and petRules and planBonus from pet.js if they are there.
+// Shares one save between devices. Uses $, S, KEY, VIEWS, and view from app.js, and petRules and planBonus from pet.js if they are there.
 // Each device keeps the last shared copy (the base). To sync, it works out what has changed here since then, adds that to the
 // shared copy, and writes it back only if nobody else has written meanwhile. Practice on both devices is kept, whatever the order.
 // The private code never leaves the device: it makes the document's address and the key that encrypts the save.
@@ -63,10 +63,10 @@ function adopt(upTo, shared) {
   else S.sync = sync;
   store();
 }
+// An open exercise is left alone. It reads S afresh next time.
 function repaint() {
   paintStars();
-  document.querySelectorAll('.opts select').forEach(s => { const [m, k] = s.id.split('-'); try { s.value = opt(m, k); } catch (e) {} });
-  if ((view === 'today' || view === 'cage') && !/INPUT|SELECT/.test(document.activeElement.tagName)) VIEWS[view][0]();
+  if (['today', 'cage', 'progress'].includes(view) && !/INPUT|SELECT/.test(document.activeElement.tagName)) VIEWS[view][0]();
 }
 
 // ---- the shared copy ----
