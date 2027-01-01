@@ -265,8 +265,9 @@ function showToday() {
   let c = 0; for (let i = 0; i < 7; i++) { const x = new Date(); x.setDate(x.getDate() - i); if (S.days[dayKey(x)]) c++; }
   $('days').textContent = c ? `Practised on ${c} of the last 7 days.` : '';
 }
-const VIEWS = { today: [showToday], tap: [() => T ? drawTap() : newTap(), newTap, 'tap'], hunt: [() => H ? drawHunt() : newHunt(), newHunt, 'hunt'], shapes: [() => Q ? drawShape() : newShape(), newShape, 'sh'], play: [() => P ? drawPlay() : newPlay(), newPlay, 'pl'], cage: [showCage] };
+const VIEWS = { today: [showToday], tap: [() => T ? drawTap() : newTap(), newTap, 'tap'], hunt: [() => H ? drawHunt() : newHunt(), newHunt, 'hunt'], shapes: [() => Q ? drawShape() : newShape(), newShape, 'sh'], play: [() => P ? drawPlay() : newPlay(), newPlay, 'pl'] };
 let view = '';
+VIEWS.cage = [showCage];
 function go(v) {
   if (!VIEWS[v]) v = 'today';
   stopRun(); hush(); leaveCage(); view = v;
