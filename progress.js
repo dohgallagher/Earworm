@@ -164,7 +164,7 @@ function revisit(k, set, o) {
 }
 
 // ---- settings: follow the steps, or choose by hand ----
-const STILL = { tap: ['bpm'], hunt: [], sh: ['clef'], ear: ['kind'], bt: [], pl: ['goes', 'bpm'] };   // settings that stay open while following
+const STILL = { tap: ['bpm'], hunt: [], sh: ['clef'], ear: ['kind', 'voice'], bt: [], pl: ['goes', 'bpm'] };   // settings that stay open while following
 function stepOpts(m) {
   const k = ACTOF[m], on = following(k), sel = (id, lab, list, v) => `<label>${lab}<select id="${m}-${id}">${list.map(([x, t]) => `<option value="${x}"${String(x) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   return sel('auto', 'Level', [['on', 'Moves on with me'], ['off', 'I’ll choose']], on ? 'on' : 'off') +

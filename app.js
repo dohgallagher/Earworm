@@ -18,7 +18,7 @@ const OPTS = {
   tap: [['metre', 'Time', METRE], ['level', 'Notes', RLEVEL], ['bpm', 'Speed', SPEED], ['pulse', 'Pulse', [['all', 'Every beat'], ['one', 'Beat one only'], ['fade', 'Goes silent halfway']]]],
   hunt: [['metre', 'Time', METRE], ['level', 'Notes', RLEVEL]],
   sh: [['kind', 'Practise', [['int', 'Intervals'], ['inv', 'Chord shapes'], ['line', 'Scale or arpeggio?'], ['name', 'Name the chord']]], ['clef', 'Clef', [['both', 'Both'], ['treble', 'Treble'], ['bass', 'Bass']]], ['look', 'Look for', [['0', 'As long as you like'], ['3', '3 seconds'], ['1', '1 second']]]],
-  ear: [['kind', 'Practise', [['both', 'Name it, then sing it'], ['name', 'Just name it'], ['sing', 'Sing it from the notes']]], ['size', 'Jumps', [['1', '2nd, 3rd, 5th, octave'], ['2', 'Add 4ths and 6ths'], ['3', 'Add 7ths']]], ['dir', 'Direction', [['up', 'Up'], ['down', 'Down'], ['mix', 'Mixed']]]],
+  ear: [['kind', 'Practise', [['both', 'Name it, then sing it'], ['name', 'Just name it'], ['sing', 'Sing it from the notes']]], ['size', 'Jumps', [['1', '2nd, 3rd, 5th, octave'], ['2', 'Add 4ths and 6ths'], ['3', 'Add 7ths']]], ['dir', 'Direction', [['up', 'Up'], ['down', 'Down'], ['mix', 'Mixed']]], ['voice', 'Singing range', [['mid', 'Middle (D to E♭)'], ['low', 'Lower (C to C)'], ['high', 'Higher (F to F)']]]],
   bt: [['level', 'Choose from', [['1', 'Two or three time'], ['2', 'Add four time'], ['3', 'Add 6/8']]], ['do', 'Tap', [['all', 'Every beat'], ['one', 'Only the strong beats'], ['drop', 'Accompaniment stops halfway']]]],
   pl: [['goes', 'Goes', [['aw', 'Alone, then with the app'], ['wa', 'With the app, then alone'], ['a', 'Alone only']]], ['hands', 'Hands', [['right', 'Right'], ['left', 'Left'], ['both', 'Together']]], ['metre', 'Time', METRE], ['level', 'Notes', RLEVEL], ['key', 'Key', [['mix', 'Mixed'], ...Object.keys(KEYS).map(k => [k, keyName(k)])]], ['bpm', 'Speed', SPEED], ['van', 'Bars', [['off', 'Stay visible'], ['on', 'Vanish as you play']]]]
 };
@@ -408,7 +408,9 @@ $('shHear').onclick = hearShape;
 let E = null;
 const SEMIS = { 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 11, 8: 12 };
 const SIZES = { 1: [2, 3, 5, 8], 2: [2, 3, 4, 5, 6, 8], 3: [2, 3, 4, 5, 6, 7, 8] };
-const KEYNOTES = [['Bb', 27], ['C', 28], ['D', 29], ['F', 31], ['G', 32]], TOP = 36;   // B flat below middle C up to the D above: comfortable to sing
+// Lowest and highest notes to sing, as MIDI numbers (62 is the D above middle C). The middle one suits most young voices.
+const VOICES = { mid: [62, 75], low: [60, 72], high: [65, 77] };
+const keynotes = (n, [low, high]) => Object.keys(KEYS).filter(k => !isMinor(k)).flatMap(k => [28, 35].map(o => [k, o + KEYS[k][0]])).filter(([k, p]) => midi(p, k) >= low && midi(p, k) + SEMIS[n] <= high);
 const TUNES = {
   up: { 2: '“Frère Jacques” starts with this step.', 3: '“When the Saints Go Marching In” starts with this jump.', 4: '“Amazing Grace” starts with this jump.', 5: 'It is the jump in “Twinkle, Twinkle, Little Star”.', 6: '“My Bonnie Lies over the Ocean” starts with this jump.', 7: 'It stops one step short of the octave, so it sounds as if it wants to climb.', 8: '“Somewhere over the Rainbow” starts with this jump.' },
   down: { 2: '“Mary Had a Little Lamb” starts with this step.', 3: '“Swing Low, Sweet Chariot” starts with this jump.', 4: '“I’ve Been Working on the Railroad” starts with this jump.', 5: 'It lands firmly, like the last two notes of a march.', 6: 'It is a wide drop with a gentle, settled sound.', 7: 'It is a wide drop with a clash in it, one step short of the octave.', 8: 'It is the same note again, lower down.' }
@@ -419,7 +421,7 @@ function newEar() {
   const want = nextSpec('ear') || {};
   const kind = opt('ear', 'kind'), sizes = SIZES[opt('ear', 'size')], dir = opt('ear', 'dir'), old = E && E.sig; let e;
   do {
-    const n = sizes.includes(want.jump) ? want.jump : pick(sizes), up = dir === 'mix' ? Math.random() < .5 : dir === 'up', [key, low] = pick(KEYNOTES.filter(k => k[1] + n - 1 <= TOP)), high = low + n - 1;
+    const n = sizes.includes(want.jump) ? want.jump : pick(sizes), up = dir === 'mix' ? Math.random() < .5 : dir === 'up', [key, low] = pick(keynotes(n, VOICES[opt('ear', 'voice')])), high = low + n - 1;
     e = { kind, sizes, n, up, key, p: up ? [low, high] : [high, low], sig: [n, up].join() };
   } while (e.sig === old && !want.jump);
   E = Object.assign(e, { heard: false, named: kind === 'sing', checked: false, rated: false });
