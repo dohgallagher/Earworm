@@ -26,6 +26,19 @@
 <button class="big" id="next">Start</button>
 <button id="petCard" data-go="cage"></button>
 <p class="soft" id="days"></p>
+<button id="pianoLink" data-go="piano">Connect piano</button>
+</section>
+
+<section id="piano" hidden>
+<h1>Connect piano</h1>
+<p class="lead">Plug the piano into this device, switch it on, then press Connect. Each note shows here as you play it.</p>
+<div class="row"><button class="big" id="pnGo">Connect</button></div>
+<div id="pnOut" role="status"></div>
+<div class="card" id="pnCard" hidden>
+<p class="pnNow" id="pnNow"></p>
+<div class="keys" id="pnKeys" aria-hidden="true"></div>
+<p class="pnLog" id="pnLog"></p>
+</div>
 </section>
 
 <section id="tap" hidden>

@@ -12,6 +12,8 @@ Finishing and keeping going earns stars, whatever the answers were. Stars buy to
 
 Plain HTML, CSS and JavaScript with no build step. `music.js` makes and draws the music and plays sound; `app.js` runs the activities; `pet.js` and `pet.css` are the hamster, its cage and the stars. Serve with GitHub Pages from the root of `main`.
 
+**Connect piano**, at the foot of the first page, shows each note from a digital piano plugged in by USB. It uses Web MIDI, so it needs Chrome or Edge, a secure (https) address and the player's permission.
+
 Progress stays in the browser's localStorage (`earworm-v1`) on each device. Nothing is sent anywhere.
 
 Uses [VexFlow](https://github.com/0xfe/vexflow) 4.2.5 (MIT) and the Lexend typeface (SIL Open Font License).
