@@ -4,9 +4,9 @@
 // Each written moment on one stave: when it falls (in beats), its bar, and the keys to press
 function writtenMoments(ph, stave) {
   const m = METRES[ph.metre], out = [], pitches = x => typeof noteMidis === 'function' ? noteMidis(x, ph.key) : x.p.map(p => midi(p, ph.key));
-  let at = 0;
+  let at = ph.upbeat ? m.bar - ph.upbeat : 0;   // an upbeat is the end of a full first bar
   ph.staves[stave].bars.forEach((bar, b) => bar.forEach((x, i) => {
-    if (!x.rest) out.push({ at: at / m.beat, bar: b, stave, i, keys: pitches(x) });
+    if (!x.rest && !x.tie) out.push({ at: at / m.beat, bar: b, stave, i, keys: pitches(x) });
     at += x.d;
   }));
   return out;

@@ -9,13 +9,17 @@ const STEPS = {
   tap: { stages: [{ pulse: 'all' }, { pulse: 'one' }, { pulse: 'fade' }], help: ['pulse on every beat', 'pulse on beat one', 'pulse goes silent halfway'], steps: [
     [1, 'Crotchets, quavers, minims', { level: '1', metre: SIMPLE }],
     [2, 'Dotted notes and rests', { level: '2', metre: SIMPLE }],
+    [2, 'Tied notes', { level: '2', metre: SIMPLE, ties: true }],
     [3, 'Simple semiquavers and 3/8', { level: 's', metre: [...SIMPLE, '3/8'] }],
-    [4, '6/8 joins in', { level: ['2', 's'], metre: ['6/8', '6/8', '3/8', '3/4', '4/4'] }]] },
+    [4, '6/8 joins in', { level: ['2', 's'], metre: ['6/8', '6/8', '3/8', '3/4', '4/4'] }],
+    [4, 'Upbeats', { level: ['2', 's'], metre: [...SIMPLE, '6/8'], upbeat: true, ties: [true, false, false] }]] },
   hunt: { stages: [{}], help: [''], steps: [
     [1, 'Crotchets, quavers, minims', { level: '1', metre: SIMPLE }],
     [2, 'Dotted notes and rests', { level: '2', metre: SIMPLE }],
+    [2, 'Tied notes', { level: '2', metre: SIMPLE, ties: true }],
     [3, 'Simple semiquavers and 3/8', { level: 's', metre: [...SIMPLE, '3/8'] }],
-    [4, '6/8 joins in', { level: ['2', 's'], metre: ['6/8', '6/8', '3/8', '3/4', '4/4'] }]] },
+    [4, '6/8 joins in', { level: ['2', 's'], metre: ['6/8', '6/8', '3/8', '3/4', '4/4'] }],
+    [4, 'Upbeats', { level: ['2', 's'], metre: [...SIMPLE, '6/8'], upbeat: true, ties: [true, false, false] }]] },
   shapes: { stages: [{ look: '0' }, { look: '3' }, { look: '1' }], help: ['look as long as you like', '3 seconds to look', '1 second to look'], steps: [
     [1, 'Steps and small jumps', { kind: 'int', sizes: [[2, 3, 4, 5]] }],
     [2, 'Every jump up to an octave', { kind: 'int', sizes: [[2, 3, 4, 5, 6, 7, 8]] }],
@@ -31,10 +35,12 @@ const STEPS = {
     [1, 'First minor keys', { level: '1', metre: SIMPLE, key: ['C', 'G', 'F', 'Am', 'Dm', 'Am', 'Dm'], hands: ['right', 'left'], five: true }],
     [2, 'Hands together', { level: '1', metre: SIMPLE, key: ['C', 'G', 'F', 'D', 'Am', 'Dm'], hands: 'both', lh: 'one', five: true }],
     [2, 'Dotted notes, rests, more minor keys', { level: '2', metre: SIMPLE, key: G2KEYS, hands: 'both', lh: 'one', five: true }],
+    [2, 'Notes tied over the barline', { level: '2', metre: SIMPLE, key: G2KEYS, hands: 'both', lh: 'one', five: true, ties: true }],
     [3, 'Wider shapes, two-note chords, 3/8', { level: '2', metre: [...SIMPLE, '3/8'], key: G3KEYS, hands: 'both', lh: 'two' }],
-    [3, 'Eight bars, semiquavers, left hand moves', { level: 's', metre: [...SIMPLE, '3/8'], key: G3KEYS, hands: 'both', lh: 'move', bars: 8 }],
+    [3, 'Eight bars, semiquavers, left hand moves', { level: 's', metre: [...SIMPLE, '3/8'], key: G3KEYS, hands: 'both', lh: 'move', bars: 8, ties: [true, false, false] }],
     [4, '6/8 joins in', { level: ['2', 's'], metre: ['6/8', '6/8', '3/4', '4/4'], key: G3KEYS, hands: 'both', lh: ['two', 'move'], bars: 8 }],
-    [4, 'Notes from outside the key', { level: ['2', 's'], metre: [...SIMPLE, '6/8'], key: G3KEYS, hands: 'both', lh: ['two', 'move'], bars: 8, chrom: true }]] }
+    [4, 'Upbeats', { level: ['2', 's'], metre: [...SIMPLE, '6/8'], key: G3KEYS, hands: 'both', lh: ['two', 'move'], bars: 8, upbeat: true }],
+    [4, 'Notes from outside the key', { level: ['2', 's'], metre: [...SIMPLE, '6/8'], key: G3KEYS, hands: 'both', lh: ['two', 'move'], bars: 8, chrom: true, ties: [true, false, false], upbeat: [true, false] }]] }
 };
 const OPTOF = { tap: 'tap', hunt: 'hunt', shapes: 'sh', ear: 'ear', play: 'pl' };   // activity to its name in the settings
 const ACTOF = Object.fromEntries(Object.entries(OPTOF).map(([k, m]) => [m, k]));
