@@ -270,9 +270,14 @@ function piano(m, t, dur, vol = .22) {
   tone(f, t, dur + .35, vol); tone(f * 2, t, dur * .6 + .1, vol * .25, 'sine');
 }
 const click = (t, strong) => tone(strong ? 1500 : 950, t, .06, strong ? .4 : .2, 'square');
+// How long sound takes to reach the player. Some phones report nonsense, so anything unlikely counts as none.
+const soundDelay = () => AC.outputLatency > 0 && AC.outputLatency < .6 ? AC.outputLatency : 0;
+// An event's time in ms. Some devices stamp piano keys on another clock: then the moment it arrived is used.
+const eventMs = ms => { const now = performance.now(); return ms > now - 1000 && ms < now + 50 ? ms : now; };
 // Turn an event's clock into the time the player was hearing, allowing for speaker delay
 function heardAt(ms) {
-  const s = AC.getOutputTimestamp ? AC.getOutputTimestamp() : null;
-  if (s && s.performanceTime > 0) return s.contextTime + (ms - s.performanceTime) / 1000;
-  return AC.currentTime - (AC.outputLatency || 0) - (performance.now() - ms) / 1000;
+  ms = eventMs(ms);
+  const plain = AC.currentTime - soundDelay() - (performance.now() - ms) / 1000, s = AC.getOutputTimestamp ? AC.getOutputTimestamp() : null;
+  const exact = s && s.performanceTime > 0 ? s.contextTime + (ms - s.performanceTime) / 1000 : NaN;
+  return Math.abs(exact - plain) < .6 ? exact : plain;
 }
