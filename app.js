@@ -161,7 +161,7 @@ function tapped(e, id) {
   if (t <= -run.beat * .5) return;
   const r = run, n = r.taps.push(t) - 1, up = presses.get(id);
   r.ends = r.ends || []; r.ends[n] = null;
-  presses.set(id, ms => { up(ms); if (ms != null && run === r) r.ends[n] = Math.max(t, typeof runTime === 'function' ? runTime(ms) : heardAt(ms) - r.start); });
+  presses.set(id, ms => { up(ms); if (ms != null && run === r) r.ends[n] = Math.max(t, typeof runTime === 'function' ? runTime(ms, r) : heardAt(ms) - r.start); });
 }
 ['pad', 'btPad'].forEach(id => {
   $(id).addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); tapped(e, e.pointerId); });
