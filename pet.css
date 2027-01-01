@@ -37,3 +37,4 @@ details{margin-top:20px}summary{cursor:pointer;min-height:44px;display:list-item
 @media(prefers-reduced-motion:reduce){.float,.bulb{animation:none}}
 /* The address ends in #section, so browsers scroll to it on opening: leave room for the header */
 section{scroll-margin-top:240px}
+#shop li .link{max-width:none;min-height:32px;padding:2px 0;color:var(--soft);font-size:14px;border:0}

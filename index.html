@@ -20,13 +20,15 @@
 <main>
 
 <section id="today">
-<h1>Five minutes, any order</h1>
+<h1 id="dayTitle">Five minutes, any order</h1>
+<p class="lead" id="dayNote" hidden></p>
 <p id="news" class="news" hidden></p>
 <button class="big" id="next">Start</button>
 <div id="plan"></div>
-<button id="noPiano">No piano today</button>
+<button id="noPiano"></button>
 <button id="petCard" data-go="cage"></button>
 <p class="soft" id="days"></p>
+<p class="soft" id="shared" hidden></p>
 <button id="progLink" data-go="progress">See your progress</button>
 <button id="pianoLink" data-go="piano">Connect piano</button>
 <button id="syncLink" data-go="sync" hidden>Share between devices</button>
@@ -115,6 +117,7 @@
 <div class="card"><div id="plStave"></div></div>
 <div class="dock"><div class="beats" id="plBeats"></div>
 <div class="row"><button class="big" id="plGo">Count me in</button><button id="plHear">Hear it</button><button id="plNew">New phrase</button></div></div>
+<p class="count" id="plCount" role="status"></p>
 <div id="plOut" aria-live="polite"></div>
 <p class="soft plPiano" id="plPiano" hidden><span></span> <button data-go="piano">Connect piano</button></p>
 <div class="opts" id="plOpts"></div>

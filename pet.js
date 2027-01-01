@@ -1,8 +1,8 @@
 // The hamster, its cage, and the stars that furnish it. Uses $, S, save, dayKey and PLAN from app.js, and piano() from music.js.
 // Most stars are for trying: finishing and keeping going. A few are for accuracy, and a wrong answer never costs any. The hamster is never hungry, sad or lost.
 // Only the functions named in the return at the foot are visible to app.js.
-const { earn, accuracyStars, planBonus, petRules, keptGoing, paintStars, paintPetCard, showCage, leaveCage } = (() => {
-const PAY = { tap: 1, hunt: 1, ear: 1, beat: 1, play: 3 };            // stars each time
+const { earn, accuracyStars, planBonus, petRules, keptGoing, secondGo, paying, paintStars, paintPetCard, showCage, leaveCage } = (() => {
+const PAY = { tap: 1, hunt: 1, ear: 1, beat: 1, play: 2 };            // stars each time
 const EVERY = { shapes: 2 };                 // one star for every so many
 const PLAN_BONUS = 5, WELCOME = 0;
 const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -13,6 +13,8 @@ function pet() {
 }
 const petName = () => pet().name || 'Your hamster';
 const has = id => pet().own.includes(id);
+// Owned and on show. pet().away lists what has been put away; older saves don't have it.
+const out = id => has(id) && !(pet().away || []).includes(id);
 
 // ---- earning ----
 // Called by done() with today's count for that activity. Each activity pays up to twice its share of the daily plan.
@@ -42,6 +44,8 @@ function accuracyStars(k, o) {
 function keptGoing(taps, notes, lastBar, count) {
   if (taps.length >= notes / 2 && taps[taps.length - 1] >= lastBar && paying('tap', count)) addStars(1, 'You kept going');
 }
+// A phrase counts after one go. Playing it again with the app, or whatever goes are left, pays one more. count: which phrase of the day it was
+const secondGo = count => { if (paying('play', count)) addStars(1, 'Played it again'); };
 let toastSum = 0, toastTimer = 0;
 function addStars(n, why) {
   if (!n) return;
@@ -213,7 +217,7 @@ const BOWL = `<path d="M-24-14H24L18 2H-18z" fill="#ff8266"/><ellipse cy="-14" r
 const FH = 170, LADDER = [445, 35], SIZE = .8;
 // Two places, one at a time. The garden is bought like anything else.
 const AREAS = {
-  cage: { floors: () => 1 + has('level2') + has('level3'), house: [0, 68], bowl: [0, 300] },
+  cage: { floors: () => 1 + has('level2') + has('level3'), house: [0, 68], bowl: [0, 300], drink: [0, 319] },
   garden: { floors: () => 1 + has('treehouse'), bowl: [0, 168] }
 };
 let area = 'cage';
@@ -234,11 +238,11 @@ function outdoors(top, n) {
   return `<rect y="${top - 4}" width="480" height="${-top + 40}" fill="#8ccbe8"/><circle cx="56" cy="${top + 44}" r="22" fill="#ffd34d"/>
     ${[[130, 30], [330, 52]].map(([x, y]) => `<path d="M${x} ${top + y}h70a12 12 0 0 0-16-14 19 19 0 0 0-36-3A13 13 0 0 0 ${x} ${top + y}z" fill="#fff" opacity=".85"/>`).join('')}
     <path d="M0-34Q90-92 190-46 300-100 480-40V10H0z" fill="#a5cf7a"/><path d="M0-22H480M0-38H480" stroke="#f2e4c4" stroke-width="5"/>${Array.from({ length: 16 }, (_, i) => `<path d="M${8 + i * 31} 4v-50l5-7 5 7V4z" fill="#f2e4c4"/>`).join('')}
-    ${n > 1 ? `<path d="M128 10Q146-60 140-190H198Q190-60 206 10z" fill="#8a5a34"/><g fill="#5fae63"><circle cx="90" cy="-262" r="62"/><circle cx="190" cy="-292" r="70"/><circle cx="300" cy="-284" r="72"/><circle cx="392" cy="-254" r="58"/><path d="M60-205H420V-280H60z"/></g><g fill="#519c57"><circle cx="140" cy="-240" r="26"/><circle cx="330" cy="-262" r="30"/><circle cx="236" cy="-316" r="22"/></g>` : ''}`;
+    ${n > 1 ? `<path d="M128 10Q146-60 140-228H198Q190-60 206 10z" fill="#8a5a34"/><g fill="#5fae63"><circle cx="90" cy="-262" r="62"/><circle cx="190" cy="-292" r="70"/><circle cx="300" cy="-284" r="72"/><circle cx="392" cy="-254" r="58"/><path d="M60-205H420V-280H60z"/></g><g fill="#519c57"><circle cx="140" cy="-240" r="26"/><circle cx="330" cy="-262" r="30"/><circle cx="236" cy="-316" r="22"/></g>` : ''}`;
 }
 function drawCage() {
   const A = AREAS[area], garden = area === 'garden', bed = garden ? ['#74b85c', '#559a44'] : (thing(inUse('bed')) || {}).cols, wall = thing(inUse('wall')), n = A.floors(), top = -(n * FH) - 10, put = (id, [f, x], art, front) => art ? `<g class="t-${id}"${front ? ` data-front="${id}"` : ''} data-send="${id}" transform="translate(${x} ${floorY(f)})">${art}</g>` : '';
-  const mine = THINGS.filter(t => t.at && home(t) === area && has(t.id));
+  const mine = THINGS.filter(t => t.at && home(t) === area && out(t.id));
   let bars = '', shelves = '', ladders = '';
   for (let x = 20; x < 480; x += 22) bars += `M${x} ${top}V-4`;
   for (let f = 1; f < n; f++) {
@@ -248,7 +252,7 @@ function drawCage() {
     ladders += `<path d="M${g - 15} ${y - 26}V${y + FH}M${g + 15} ${y - 26}V${y + FH}${rungs}" stroke="#ffe0b0" stroke-width="5" stroke-linecap="round"/>`;
   }
   $('cageArt').innerHTML = `<svg viewBox="0 ${top - 10} 480 ${-top + 46}" role="img" aria-label="${esc(petName())} in a ${area} with ${n} ${n === 1 ? 'floor' : 'floors'}">
-    <defs><clipPath id="tub"><rect x="4" y="${top - 4}" width="472" height="${-top + 36}" rx="20"/></clipPath></defs><g clip-path="url(#tub)">${garden ? outdoors(top, n) : `${wall ? wall.draw(top - 6) : `<rect y="${top - 4}" width="480" height="${-top + 36}" fill="#47799e"/>`}<path d="${bars}" stroke="#fff" stroke-opacity="${wall ? .12 : .22}" stroke-width="2"/>`}${!garden && has('lights') ? `<g transform="translate(0 ${top + 4})">${lights(480)}</g>` : ''}
+    <defs><clipPath id="tub"><rect x="4" y="${top - 4}" width="472" height="${-top + 36}" rx="20"/></clipPath></defs><g clip-path="url(#tub)">${garden ? outdoors(top, n) : `${wall ? wall.draw(top - 6) : `<rect y="${top - 4}" width="480" height="${-top + 36}" fill="#47799e"/>`}<path d="${bars}" stroke="#fff" stroke-opacity="${wall ? .12 : .22}" stroke-width="2"/>`}${!garden && out('lights') ? `<g transform="translate(0 ${top + 4})">${lights(480)}</g>` : ''}
     ${shelves}${ladders}
     ${garden ? '' : `<g transform="translate(338 -112)"><rect x="-13" y="-36" width="26" height="62" rx="8" fill="#bfe4f5"/><rect x="-13" y="-10" width="26" height="36" rx="8" fill="#7cc4e8"/><rect x="-14" y="22" width="28" height="9" rx="3" fill="#ff8266"/><path d="M0 30v10l7 9" stroke="#dde6ea" stroke-width="5" fill="none"/></g>`}
     ${put('house', A.house || [0, 0], garden ? '' : HOUSE.back)}${mine.map(t => put(t.id, t.at, t.back)).join('')}
@@ -256,7 +260,7 @@ function drawCage() {
     ${put('house', A.house || [0, 0], garden ? '' : HOUSE.front, 1)}${put('bowl', A.bowl, BOWL, 1)}${mine.map(t => put(t.id, t.at, t.front, 1)).join('')}
     <g id="before"></g>${bedding(0, 4, 476, 32, bed)}</g><g id="fx" aria-hidden="true"></g><rect x="4" y="${top - 4}" width="472" height="${-top + 36}" rx="20" fill="none" stroke="#0a3541" stroke-width="6"/></svg>`;
   const root = $('cageArt').firstChild, all = s => [...root.querySelectorAll(s)];
-  el = { root, all, ham: root.querySelector('#ham'), poses: { up: root.querySelector('.p-up'), side: root.querySelector('.p-side'), zz: root.querySelector('.p-zz') }, la: all('.leg.a'), lb: all('.leg.b'), fx: root.querySelector('#fx'), before: root.querySelector('#before') };
+  el = { root, bed: (bed || ['#edc98a'])[0], all, ham: root.querySelector('#ham'), poses: { up: root.querySelector('.p-up'), side: root.querySelector('.p-side'), zz: root.querySelector('.p-zz') }, la: all('.leg.a'), lb: all('.leg.b'), fx: root.querySelector('#fx'), before: root.querySelector('#before') };
   layer(using);
   dress($('ham')); fillBowl(); paintHam();
 }
@@ -300,10 +304,10 @@ function during(ms, fn, { cut = true, still = ms } = {}) {
   });
 }
 const say = t => { $('petSay').textContent = `${petName()} ${t}.`; };
-async function walk(x) {
+async function walk(x, pace = 9) {
   const from = h.x, far = Math.abs(x - from); if (far < 2) return;
   Object.assign(h, { pose: 'side', dir: x > from ? 1 : -1, rot: 0, size: SIZE, y: floorY(h.floor) });
-  await during(far * 9, (p, t) => { h.x = from + (x - from) * p; h.y = floorY(h.floor) - Math.abs(Math.sin(t * 11)) * 1.5; stride(Math.sin(t * 11) * 28); }, { still: 0 });
+  await during(far * pace, (p, t) => { h.x = from + (x - from) * p; h.y = floorY(h.floor) - Math.abs(Math.sin(t * 99 / pace)) * 1.5; stride(Math.sin(t * 99 / pace) * 28); }, { still: 0 });
   stride(0); h.y = floorY(h.floor);
 }
 async function goTo([f, x]) {
@@ -333,7 +337,7 @@ const ACTS = {
   async house() { await step('house', () => { h.pose = 'zz'; h.dir = 1; h.size = .6; h.x = 65; h.y -= 2; }); await nap(9000, null, .6); await step('', stand); },
   async wheel() {
     await step('wheel', () => Object.assign(h, { pose: 'side', dir: 1, size: .68, y: -11 }));
-    await during(8000, (p, t) => { stride(Math.sin(t * 20) * 32); h.y = -11 - Math.abs(Math.sin(t * 20)) * 2; turn('.t-wheel .spin', -t * 260, 0, -68); }); stride(0); await step('', stand);
+    await during(8000, (p, t) => { stride(Math.sin(t * 20) * 32); h.y = -11 - Math.abs(Math.sin(t * 20)) * 2; turn('.t-wheel .spin', t * 260, 0, -68); }); stride(0); await step('', stand);
   },
   async ball() {
     const put = (x, r) => { el.all('.t-ball .roll').forEach(e => e.setAttribute('transform', `translate(${x} -17)`)); turn('.t-ball .rollin', r); };
@@ -404,24 +408,78 @@ const ACTS = {
     held.innerHTML = ''; hands(0); h.dir = 1;
     if (bite) { float('♥', h.x, -92); await during(900, () => {}); } cheeks(1); layer('');
   },
+  // ordinary hamster business, anywhere there is room
+  async sniff() {
+    for (let i = 0; i < 3 && !wish; i++) {
+      const from = h.x, lo = h.floor === 2 ? 95 : 45, hi = h.floor ? 385 : 430, far = (Math.random() < .5 ? -1 : 1) * 45, go = Math.min(hi, Math.max(lo, from + far));
+      h.pose = 'side'; h.dir = go < from ? -1 : 1;
+      await during(1900, (p, t) => { const q = Math.min(1, p * 1.5); h.x = from + (go - from) * q; h.rot = h.dir * (9 + Math.sin(t * 22) * 2.5); stride(q < 1 ? Math.sin(t * 9) * 18 : 0); });
+    }
+    h.rot = 0; stride(0);
+  },
+  async burrow() {
+    const from = h.x, go = pick([130, 250, 350].filter(x => Math.abs(x - from) > 60)), y = 0; let last = 0;
+    Object.assign(h, { pose: 'side', dir: go < from ? -1 : 1 });
+    const dust = t => { if (t - last > .16) { last = t; float('•', h.x + h.dir * (10 - Math.random() * 50), -14 - Math.random() * 16); } };
+    await during(2200, (p, t) => { h.rot = h.dir * (10 + p * 14); h.y = y + p * 10; stride(Math.sin(t * 26) * 34); dust(t); });
+    const heap = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse'), lump = (x, k) => { heap.setAttribute('cx', x); heap.setAttribute('rx', 42 * k); heap.setAttribute('ry', 15 * k); };
+    heap.setAttribute('cy', 5); heap.setAttribute('fill', el.bed); lump(h.x, 0); el.fx.append(heap);
+    if (!wish) await during(800, p => { h.y = y + 10 + p * 62; lump(h.x, p); });
+    if (!wish) { el.ham.style.opacity = 0; await during(2600, (p, t) => { h.x = from + (go - from) * p; lump(h.x, 1 + Math.sin(t * 14) * .08); }); el.ham.style.opacity = ''; }
+    if (!wish) {   // a head comes up first, for a look round
+      Object.assign(h, { pose: 'up', rot: 0, dir: 1 });
+      await during(700, p => { h.y = y + 84 - p * 40; lump(h.x, 1); });
+      await during(2400, (p, t) => { h.dir = t % 1.6 > .8 ? -1 : 1; shut(t % 1.5 > 1.35); });
+      await during(500, p => { h.y = y + 44 * (1 - p); lump(h.x, 1 - p); });
+    }
+    heap.remove(); shut(false); stride(0); stand();
+  },
+  async nap() { await step('', () => { h.pose = 'zz'; h.dir = 1; }); await nap(8000); await step('', stand); },
+  async stretch() {
+    h.pose = 'side'; const d = h.dir;
+    await during(1500, p => { h.rot = d * 13 * Math.sin(p * Math.PI); shut(p > .2 && p < .8); });
+    await during(1300, p => { h.rot = -d * 9 * Math.sin(p * Math.PI); }); h.rot = 0; shut(false);
+  },
+  async listen() { h.pose = 'up'; await during(4200, (p, t) => { h.size = SIZE * (1 + .1 * Math.min(1, t * 3, (1 - p) * 6)); h.rot = Math.sin(t * 1.4) > .5 ? 5 : Math.sin(t * 1.4) < -.5 ? -5 : 0; shut(t % 2.1 > 1.95); }); shut(false); stand(); },
+  async nibble() {
+    h.pose = 'up'; const held = el.root.querySelector('.held'); held.innerHTML = `<g>${thing('seeds').art}</g>`;
+    await during(5000, (p, t) => { hands(-3 + Math.sin(t * 20)); cheeks(1 + .34 * p); held.firstChild.setAttribute('transform', `translate(0 ${-46 + Math.sin(t * 20)}) scale(${.8 * (1 - p)})`); });
+    held.innerHTML = ''; hands(0); await during(1400, (p, t) => { h.dir = t % 1.2 > .6 ? -1 : 1; }); cheeks(1); h.dir = 1;
+  },
+  async drink() {
+    let last = 0; Object.assign(h, { pose: 'side', dir: 1 });
+    await during(4600, (p, t) => { const q = Math.min(1, t * 2.5, (1 - p) * 9); h.rot = -35 * q + Math.sin(t * 16) * 1.5 * q; h.y = -6 * q; if (q === 1 && t - last > .9) { last = t; float('•', 338, -128); } });
+    stand();
+  },
+  async dash() { const a = h.floor === 2 ? 95 : 50, b = h.floor ? 385 : 425; for (const x of [b, a, b, (a + b) / 2]) { if (wish) return; await walk(x, 3.2); } h.pose = 'up'; await during(900, () => {}); },
   async wash() { h.pose = 'up'; await during(3600, (p, t) => { hands(-20 + Math.sin(t * 11) * 6, Math.sin(t * 5.5) * 8); shut(true); }); hands(0); shut(false); },
   async look() { h.pose = 'up'; await during(3200, (p, t) => { h.dir = t % 2 > 1 ? -1 : 1; shut(t % 1.9 > 1.75); }); h.dir = 1; shut(false); },
   async pat() { h.pose = 'up'; const y = floorY(h.floor); float('♥', h.x, h.y - 88); await during(1300, (p, t) => { h.y = y - Math.abs(Math.sin(t * 7)) * 14 * (1 - p); shut(true); }); h.y = y; shut(false); }
 };
-const SAYS = { house: 'is asleep in the house', wash: 'is having a wash', look: 'is looking around', pat: 'likes that', bowl: 'is checking the bowl' };
+const SAYS = { house: 'is asleep in the house', wash: 'is having a wash', look: 'is looking around', pat: 'likes that', bowl: 'is checking the bowl', sniff: 'is sniffing about', burrow: 'is burrowing', nap: 'is having a nap',
+  stretch: 'is having a stretch', listen: 'heard something', nibble: 'found a seed to nibble', drink: 'is having a drink', dash: 'is having a mad five minutes' };
+// What to do next: about half the time a toy, if any are out, and nothing from the last few turns
+const IDLE = ['sniff', 'sniff', 'burrow', 'burrow', 'nibble', 'wash', 'look', 'listen', 'stretch', 'dash', 'nap', 'bowl'];
+let now = '', recent = [];
+function choose() {
+  const fresh = a => { const b = a.filter(x => !recent.includes(x)); return b.length ? b : a; };
+  const toys = fresh(THINGS.filter(t => t.at && home(t) === area && out(t.id)).map(t => t.id));
+  const to = toys.length && Math.random() < .45 ? pick(toys) : pick(fresh(area === 'cage' ? [...IDLE, 'house', 'drink'] : IDLE));
+  recent = [to, ...recent].slice(0, 4); return to;
+}
 async function live() {
-  const me = ++living; let last = ''; layer('');
+  const me = ++living; now = ''; layer('');
   // Somewhere sensible to start, in case the cage was left halfway through something
   Object.assign(h, { rot: 0, size: SIZE, pose: 'up', dir: 1, y: floorY(h.floor), x: Math.min(440, Math.max(40, h.x)) });
   try {
     await during(600, () => {});
     while (me === living) {
       const asked = !!wish; let to = wish; wish = null;
-      if (!to) { const free = [...(area === 'cage' ? ['house'] : []), 'wash', 'look', ...THINGS.filter(t => t.at && home(t) === area && has(t.id)).flatMap(t => [t.id, t.id])]; do to = food ? 'bowl' : pick(free); while (to === last && free.length > 1 && !food); }
-      last = to;
-      const t = thing(to), at = t ? t.from || t.at : AREAS[area][to];
+      if (!to) to = food ? 'bowl' : choose();
+      now = to;
+      const t = thing(to), at = t ? t.from || t.at : to === 'burrow' && h.floor ? [0, 330] : AREAS[area][to];
       if (at) { say('is on the move'); if (!await goTo(at)) continue; }
-      else if (!asked && Math.random() < .6) { say('is on the move'); await walk(pick([130, 250, 330])); if (wish) continue; }
+      else if (!asked && to !== 'sniff' && Math.random() < .5) { say('is on the move'); await walk(pick([130, 250, 330])); if (wish) continue; }
       say(t ? t.doing : SAYS[to]);
       await ACTS[to](asked);
       Object.assign(h, { rot: 0, size: SIZE, y: floorY(h.floor) });
@@ -447,12 +505,12 @@ function shopRow(t) {
   let act, off = false;
   if (own && slot) act = inUse(slot) === t.id ? (t.wear ? 'Take off' : 'Take out') : t.wear ? 'Wear' : 'Use';
   else if (own && t.place) act = 'Go there';
-  else if (own && t.at) act = 'Go and play';
+  else if (own && !t.level) act = !out(t.id) ? 'Put out' : t.at ? 'Go and play' : 'Put away';
   else if (own) { act = 'In the cage'; off = true; }
   else if (t.need && !has(t.need)) { act = `Needs the ${thing(t.need).name.toLowerCase()}`; off = true; }
   else if (short > 0) { act = `${short} more ${short === 1 ? 'star' : 'stars'}`; off = true; }
   else act = t.treat ? 'Give' : 'Get';
-  return `<li><svg viewBox="${t.box}" aria-hidden="true">${shopArt(t)}</svg><span><b>${t.name}</b>${own ? '' : `<small>★ ${t.cost}</small>`}</span><button data-buy="${t.id}"${off ? ' disabled' : ''} aria-label="${t.name}: ${act}">${act}</button></li>`;
+  return `<li><svg viewBox="${t.box}" aria-hidden="true">${shopArt(t)}</svg><span><b>${t.name}</b>${own ? (t.at && out(t.id) ? `<button class="link" data-away="${t.id}" aria-label="Put away: ${t.name}">Put away</button>` : '') : `<small>★ ${t.cost}</small>`}</span><button data-buy="${t.id}"${off ? ' disabled' : ''} aria-label="${t.name}: ${act}">${act}</button></li>`;
 }
 function paintShop() {
   const p = pet();
@@ -472,6 +530,13 @@ function paintPlace() {
   $('places').innerHTML = has('garden') ? ['cage', 'garden'].map(a => `<button data-place="${a}" aria-pressed="${a === area}">${a === 'cage' ? 'Cage' : 'Garden'}</button>`).join('') : '';
   $('petTitle').textContent = `${pet().name || 'Your hamster'}’s ${area}`;
 }
+function putAway(id, away) {
+  const p = pet(), t = thing(id);
+  p.away = (p.away || []).filter(x => x !== id); if (away) p.away.push(id);
+  moveTo(home(t)); drawCage();
+  if (!away) { if (t.at) send(id); }
+  else if (now === id) live();   // it was being used, so start afresh on the floor
+}
 function buy(id) {
   const t = thing(id), p = pet();
   const use = () => {   // puts it on, or takes it off, and clears anything else in the same slot
@@ -479,7 +544,7 @@ function buy(id) {
     p.wear = p.wear.filter(w => slotOf(w) !== slot); if (!on) p.wear.push(id);
     if (t.wear) { dress($('ham')); send('pat'); } else { moveTo('cage'); drawCage(); }
   };
-  if (has(id)) slotOf(id) ? use() : t.place ? moveTo('garden') : send(id);
+  if (has(id)) slotOf(id) ? use() : t.place ? moveTo('garden') : !out(id) || !t.at ? putAway(id, out(id)) : send(id);
   else {
     if (p.stars < t.cost || t.need && !has(t.need)) return;
     p.stars -= t.cost;
@@ -494,9 +559,9 @@ function showCage() {
   if (!$('cageArt')) {
     $('cage').innerHTML = `<h1 id="petTitle"></h1><div class="cageGrid"><div><div id="cageArt"></div><div id="places" class="chips"></div><p id="petSay" class="look"></p><div id="petName"></div></div>
       <div class="shopBox"><p id="shopStars" class="msg"></p><div id="shelves" class="chips" role="group" aria-label="What to look at"></div><div id="shop"></div></div></div>
-      <details><summary>How to earn stars</summary><ul class="soft"><li>Finish a rhythm: 1, and 1 more for tapping on to the last bar</li><li>Find the barlines: 1</li><li>Every two shapes: 1</li><li>Every jump by ear: 1</li><li>Feel the beat: 1</li><li>Play a phrase, however it went: 3</li><li>Finish the whole daily plan: ${PLAN_BONUS} extra</li><li>Every two answers that are spot on: 1 extra</li><li>A phrase the piano hears as spot on: 1 extra</li></ul><p class="soft">Most stars are for trying, and a wrong answer never loses any. Each activity gives stars for up to twice its daily plan.</p></details>`;
+      <details><summary>How to earn stars</summary><ul class="soft"><li>Finish a rhythm: 1, and 1 more for tapping on to the last bar</li><li>Find the barlines: 1</li><li>Every two shapes: 1</li><li>Every jump by ear: 1</li><li>Feel the beat: 1</li><li>Play a phrase to the end, however it went: 2, and 1 more for playing it again</li><li>Finish the whole daily plan: ${PLAN_BONUS} extra</li><li>Every two answers that are spot on: 1 extra</li><li>A phrase the piano hears as spot on: 1 extra</li></ul><p class="soft">Most stars are for trying, and a wrong answer never loses any. Each activity gives stars for up to twice its daily plan.</p></details>`;
     $('cageArt').onclick = e => { const g = e.target.closest('[data-send]'); if (g) send(g.dataset.send); };
-    $('shop').onclick = e => { const b = e.target.closest('[data-buy]'); if (b) buy(b.dataset.buy); };
+    $('shop').onclick = e => { const a = e.target.closest('[data-away]'); if (a) { putAway(a.dataset.away, true); save(); paintShop(); $('shop').querySelector(`[data-buy="${a.dataset.away}"]`).focus({ preventScroll: true }); return; } const b = e.target.closest('[data-buy]'); if (b) buy(b.dataset.buy); };
     $('shelves').onclick = e => { const b = e.target.closest('[data-shelf]'); if (b) { shelf = b.dataset.shelf; paintShop(); $('shelves').querySelector('[aria-pressed=true]').focus({ preventScroll: true }); } };
     $('places').onclick = e => { const b = e.target.closest('[data-place]'); if (b) moveTo(b.dataset.place); };
     $('petName').onclick = e => { if (e.target.id === 'rename') paintName(true); };
@@ -506,5 +571,5 @@ function showCage() {
   drawCage(); paintShop(); paintName(); paintPlace(); live();
 }
 const leaveCage = () => { living++; };
-return { earn, accuracyStars, planBonus, petRules, keptGoing, paintStars, paintPetCard, showCage, leaveCage };
+return { earn, accuracyStars, planBonus, petRules, keptGoing, secondGo, paying, paintStars, paintPetCard, showCage, leaveCage };
 })();

@@ -70,12 +70,19 @@ function prog(k) {
   if (p.day !== dayKey()) { p.day = dayKey(); rollOver(k, p); save(); }
   return p;
 }
+// How many good days have been had at the present rung, out of how many it takes to move on
+function goodDays(k) {
+  const p = prog(k), by = {};
+  logOf(k).forEach(e => { if (e.g === p.rung && e.t >= p.from) (by[dayOf(e.t)] = by[dayOf(e.t)] || []).push(e.r); });
+  return Object.values(by).filter(l => l.reduce((x, y) => x + y, 0) / l.length >= 1.5).length;
+}
+const needed = (k, rung) => rungAt(k, rung).grade >= 3 ? 3 : 2;
 function setRung(p, r) { p.rung = r; p.from = Date.now(); }
 // Decided once, at the start of a day, so nothing shifts in the middle of a practice.
 function rollOver(k, p) {
   const by = {};
   logOf(k).forEach(e => { if (e.g === p.rung && e.t >= p.from && dayOf(e.t) < dayKey()) (by[dayOf(e.t)] = by[dayOf(e.t)] || []).push(e.r); });
-  const avgs = Object.keys(by).sort().map(d => by[d].reduce((x, y) => x + y, 0) / by[d].length), need = rungAt(k, p.rung).grade >= 3 ? 3 : 2;
+  const avgs = Object.keys(by).sort().map(d => by[d].reduce((x, y) => x + y, 0) / by[d].length), need = needed(k, p.rung);
   if (avgs.filter(a => a >= 1.5).length >= need && p.rung < topRung(k)) { setRung(p, p.rung + 1); p.fresh = dayKey(); }
   else if (p.rung && avgs.length > 1 && avgs.slice(-2).every(a => a < .7)) setRung(p, p.rung - 1);   // eases back without saying so
 }
@@ -157,7 +164,7 @@ function revisit(k, set, o) {
 }
 
 // ---- settings: follow the steps, or choose by hand ----
-const STILL = { tap: ['bpm'], hunt: [], sh: ['clef'], ear: ['kind'], bt: [], pl: ['goes', 'bpm'] };   // settings that stay open while following
+const STILL = { tap: ['bpm'], hunt: [], sh: ['clef'], ear: ['kind', 'voice'], bt: [], pl: ['goes', 'bpm'] };   // settings that stay open while following
 function stepOpts(m) {
   const k = ACTOF[m], on = following(k), sel = (id, lab, list, v) => `<label>${lab}<select id="${m}-${id}">${list.map(([x, t]) => `<option value="${x}"${String(x) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   return sel('auto', 'Level', [['on', 'Moves on with me'], ['off', 'I’ll choose']], on ? 'on' : 'off') +
@@ -183,6 +190,12 @@ function compare(k) {
   const x = ready.sort((a, b) => b.days - a.days || b.rung - a.rung)[0], rate = l => sum(l, 0) / sum(l, 1) / 2, err = l => sum(l, 3) ? sum(l, 2) / sum(l, 3) : null;
   return { rung: x.rung, then: rate(x.then), now: rate(x.now), offThen: err(x.then), offNow: err(x.now) };
 }
+function sayNext(k, rung) {
+  const need = needed(k, rung), got = Math.min(goodDays(k), need);
+  if (rung === topRung(k)) return 'This is the top step.';
+  const at = rungAt(k, rung), nx = rungAt(k, rung + 1), what = nx.step === at.step ? nx.help : nx.name.charAt(0).toLowerCase() + nx.name.slice(1);
+  return `${got === need ? 'Ready to move on next time you practise' : `${got} of ${need} good days`}. Next: ${what}.`;
+}
 function sayChange(k) {
   const c = compare(k);
   if (!c) return 'A few more days and there will be something to compare.';
@@ -203,7 +216,7 @@ function showProgress() {
   $('prList').innerHTML = BASEPLAN.map(([k, t]) => {
     const p = prog(k), at = rungAt(k, p.rung), n = STEPS[k].steps.length;
     return `<div class="prog"><h2>${t}</h2><div class="rungs" role="img" aria-label="Step ${at.step + 1} of ${n}">${STEPS[k].steps.map((_, i) => `<i style="--f:${i < at.step ? 100 : i > at.step ? 0 : (at.stage + .5) / STEPS[k].stages.length * 100}%"></i>`).join('')}</div>
-      <p><b>Step ${at.step + 1} of ${n}:</b> ${at.name}${at.help ? ', ' + at.help : ''}.${at.grade ? ` <span class="soft">About Grade ${at.grade}.</span>` : ''}</p><p class="soft">${following(k) ? sayChange(k) : 'You’re choosing the level yourself, so steps are paused.'}</p></div>`;
+      <p><b>Step ${at.step + 1} of ${n}:</b> ${at.name}${at.help ? ', ' + at.help : ''}.${at.grade ? ` <span class="soft">About Grade ${at.grade}.</span>` : ''}</p>${following(k) ? `<p>${sayNext(k, p.rung)}</p>` : ''}<p class="soft">${following(k) ? sayChange(k) : 'You’re choosing the level yourself, so steps are paused.'}</p></div>`;
   }).join('');
 }
 // What has just moved on, for the first page

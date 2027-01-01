@@ -1,6 +1,6 @@
 // Feel the beat: hear a short tune, tap along with its beat, then say how the beats are grouped. Nothing is counted in and nothing is
 // written down until afterwards, so the beat has to be heard. Uses startRun, done, report and nextSpec from app.js and progress.js.
-const { newBeat, drawBeat, judgeBeat } = (() => {
+const { newBeat, drawBeat, judgeBeat, forgetBeat } = (() => {
 const $ = id => document.getElementById(id);   // this file runs before app.js
 let B = null;
 const BARS = 8;
@@ -113,9 +113,9 @@ $('btAns').onclick = e => {
   done('beat'); report('beat', { r: right && tapped && !B.asked ? 2 : right || tapped ? 1 : 0, tag: B.metre });
   const [msg, tip] = sayTaps(j, w, n);
   $('btOut').innerHTML = `<p class="msg">${right ? 'Yes, ' : 'This one is in '}${TIMES[B.metre].toLowerCase()}.</p><p class="soft">${WHY[B.metre]}</p><p class="msg">${msg}</p>${tip ? `<p class="soft">${tip}</p>` : ''}${j ? picture(j, n) : ''}`;
-  drawBeat(); $('btNext').focus({ preventScroll: true });
+  drawBeat(); focusNext('beat', $('btNext'));
 };
 $('btWith').onclick = () => { if (run) return stopRun(); $('btCard').scrollIntoView({ block: 'nearest' }); play('all', { beats: 'btBeats' }); };
 $('btNext').onclick = () => { newBeat(); scrollTo(0, 0); first(); };
-return { newBeat, drawBeat: () => B ? drawBeat() : newBeat(), judgeBeat };
+return { forgetBeat: () => { B = null; }, newBeat, drawBeat: () => B ? drawBeat() : newBeat(), judgeBeat };
 })();
