@@ -2,7 +2,7 @@
 // Each device keeps the last shared copy (the base). To sync, it works out what has changed here since then, adds that to the
 // shared copy, and writes it back only if nobody else has written meanwhile. Practice on both devices is kept, whatever the order.
 // The private code never leaves the device: it makes the document's address and the key that encrypts the save.
-const { syncSoon, showSync } = (() => {
+const { syncSoon, showSync, paintShared } = (() => {
 // The Firebase web config. These values are public; firestore.rules is what protects the data. null turns sharing off.
 const CLOUD = { projectId: 'earworm-259fc', apiKey: 'AIzaSyDc8cb_Hu_nOeBoBWbXtSXxJj3JS7jTbP8' };
 const ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', SIZE = 20;   // no 0, 1, I, L or O, which are easily mixed up. 20 characters is about 99 bits
@@ -26,6 +26,11 @@ function mix(b, l, r, prefer, path) {
     const had = new Set((Array.isArray(b) ? b : []).map(text)), mine = new Set(l.map(text)), theirs = new Set(r.map(text));
     const out = [...r.filter(x => mine.has(text(x)) || !had.has(text(x))), ...l.filter(x => !theirs.has(text(x)) && !had.has(text(x)))];
     return out.every(x => isObj(x) && x.t) ? out.sort((x, y) => x.t - y.t) : out;
+  }
+  // Where each activity has got to: the latest move up or down counts, so a device that hadn't heard of it can't undo it
+  if (WHOLE.test(path) && isObj(l) && isObj(r)) {
+    const [x, y] = (l.from || 0) > (r.from || 0) ? [l, r] : [r, l];
+    return l.rung === r.rung ? { ...y, ...x, from: y.from || x.from, day: l.day > r.day ? l.day : r.day } : x;
   }
   if (isObj(l) && isObj(r) && !WHOLE.test(path)) {
     const out = {}, was = isObj(b) ? b : {};
@@ -64,13 +69,17 @@ function replace(next) { Object.keys(S).forEach(k => delete S[k]); Object.assign
 function adopt(upTo, shared) {
   if (!S.sync) return;   // another tab has just stopped sharing
   const before = state(), next = merge(upTo, before, shared), sync = { ...S.sync, base: shared, pend: [] };
-  if (!same(before, next)) { replace({ ...next, sync }); if (typeof planBonus === 'function') planBonus(); repaint(); }
+  if (!same(before, next)) {
+    replace({ ...next, sync });
+    // This device may have settled today's steps before yesterday's practice elsewhere arrived. Look again, unless today's has begun.
+    if (!same(before.log, next.log)) Object.keys(OPTOF).filter(k => S.prog && S.prog[k] && !logOf(k).some(e => dayOf(e.t) === dayKey())).forEach(k => { S.prog[k].day = ''; prog(k); });
+    setPlan(); if (typeof planBonus === 'function') planBonus(); repaint(); }
   else S.sync = sync;
-  store();
+  store(); paintShared();
 }
 // An open exercise is left alone. It reads S afresh next time.
 function repaint() {
-  paintStars();
+  paintStars(); paintNav();
   if (['today', 'cage', 'progress'].includes(view) && !/INPUT|SELECT/.test(document.activeElement.tagName)) VIEWS[view][0]();
 }
 
@@ -160,7 +169,14 @@ const SAY = {
   locked: 'The online store is locked. Everything is still saved on this device.',
   odd: 'Sharing didn’t work this time. Everything is still saved on this device.'
 };
-const tell = t => { status = t; if ($('syOut')) $('syOut').textContent = t; };
+// For the first page: whether the practice on this device has reached the shared copy
+const waiting = () => { const now = state(), b = S.sync.base || {}; return ['days', 'log', 'pet', 'nopiano'].some(k => !same(now[k], b[k])); };
+function paintShared() {
+  const el = $('shared'); el.hidden = !S.sync; if (!S.sync) return;
+  el.textContent = waiting() ? (navigator.onLine ? 'Sharing this with your other devices…' : 'Saved here, but not shared yet. Open Earworm on this device once it has a signal.')
+    : 'Shared with your other devices. If practice from one of them is missing here, open Earworm there for a moment.';
+}
+const tell = t => { status = t; if (view === 'today') paintShared(); if ($('syOut')) $('syOut').textContent = t; };
 const ENTER = (lead, main) => `<form id="syForm"><label for="syIn">${lead}</label><span><input id="syIn" autocomplete="off" autocapitalize="characters" spellcheck="false"><button${main ? ' class="big"' : ''}>Connect</button></span></form>`;
 function showSync() {
   const on = S.sync;
@@ -211,7 +227,7 @@ async function start(code, joining) {
   showSync(); await sync();
   if (view === 'sync') showSync();
 }
-if (!CLOUD || !window.isSecureContext) return { syncSoon, showSync: () => { $('sync').innerHTML = '<h1>Share between devices</h1><p class="lead">Sharing isn’t switched on.</p>'; } };
+if (!CLOUD || !window.isSecureContext) return { syncSoon, paintShared: () => {}, showSync: () => { $('sync').innerHTML = '<h1>Share between devices</h1><p class="lead">Sharing isn’t switched on.</p>'; } };
 const here = id => document.getElementById(id);   // this runs before app.js has defined $
 here('syncLink').hidden = false;
 here('sync').addEventListener('click', e => { if (e.target.id === 'syMake') start(newCode()); if (e.target.id === 'syNow') sync(); if (e.target.id === 'syStop') stopSharing(); });
@@ -230,5 +246,5 @@ document.addEventListener('visibilitychange', sync);   // send when leaving, fet
 // Another tab on this device has saved: use its copy, so that an old tab can't undo it
 addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; try { replace(JSON.parse(e.newValue)); repaint(); } catch (x) {} });
 addEventListener('load', sync);   // once app.js has run
-return { syncSoon, showSync };
+return { syncSoon, showSync, paintShared };
 })();
