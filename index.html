@@ -15,7 +15,7 @@
 <header><button id="home" class="logo" data-go="today">Earworm</button>
 <button id="starBtn" data-go="cage">★</button>
 <nav id="nav" aria-label="Activities">
-<button data-go="tap">Tap</button><button data-go="hunt">Barlines</button><button data-go="shapes">Shapes</button><button data-go="ear">Ear</button><button data-go="play">Play</button>
+<button data-go="tap">Tap</button><button data-go="hunt">Barlines</button><button data-go="shapes">Shapes</button><button data-go="ear">Ear</button><button data-go="beat">Beat</button><button data-go="play">Play</button>
 </nav></header>
 <main>
 
@@ -92,6 +92,18 @@
 <div class="opts" id="earOpts"></div>
 </section>
 
+<section id="beat" hidden>
+<h1>Feel the beat</h1>
+<p class="lead" id="btLead"></p>
+<button class="pad" id="btPad">Tap here or press space</button>
+<div class="row"><button class="big" id="btGo">Start the tune</button><button id="btClue" hidden>Hear the strong beats</button></div>
+<div id="btAsk" hidden><p class="msg">How are the beats grouped?</p><div class="answers" id="btAns"></div></div>
+<div id="btOut" aria-live="polite"></div>
+<div class="row" id="btAfter" hidden><button class="big" id="btNext">Next</button><button id="btWith">Hear it with the beat</button></div>
+<div class="card" id="btCard" hidden><div id="btStave"></div><div class="beats" id="btBeats"></div></div>
+<div class="opts" id="btOpts"></div>
+</section>
+
 <section id="play" hidden>
 <h1>Play it, don’t stop</h1>
 <p class="lead">Wrong notes don’t matter. Keep the beat and reach the end.</p>
@@ -128,6 +140,7 @@
 <script src="feedback.js"></script>
 <script src="pet.js"></script>
 <script src="listen.js"></script>
+<script src="beat.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>
 </body>

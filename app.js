@@ -19,6 +19,7 @@ const OPTS = {
   hunt: [['metre', 'Time', METRE], ['level', 'Notes', RLEVEL]],
   sh: [['kind', 'Practise', [['int', 'Intervals'], ['inv', 'Chord shapes'], ['line', 'Scale or arpeggio?'], ['name', 'Name the chord']]], ['clef', 'Clef', [['both', 'Both'], ['treble', 'Treble'], ['bass', 'Bass']]], ['look', 'Look for', [['0', 'As long as you like'], ['3', '3 seconds'], ['1', '1 second']]]],
   ear: [['kind', 'Practise', [['both', 'Name it, then sing it'], ['name', 'Just name it'], ['sing', 'Sing it from the notes']]], ['size', 'Jumps', [['1', '2nd, 3rd, 5th, octave'], ['2', 'Add 4ths and 6ths'], ['3', 'Add 7ths']]], ['dir', 'Direction', [['up', 'Up'], ['down', 'Down'], ['mix', 'Mixed']]]],
+  bt: [['level', 'Choose from', [['1', 'Two or three time'], ['2', 'Add four time'], ['3', 'Add 6/8']]], ['do', 'Tap', [['all', 'Every beat'], ['one', 'Only the strong beats'], ['drop', 'Accompaniment stops halfway']]]],
   pl: [['goes', 'Goes', [['aw', 'Alone, then with the app'], ['wa', 'With the app, then alone'], ['a', 'Alone only']]], ['hands', 'Hands', [['right', 'Right'], ['left', 'Left'], ['both', 'Together']]], ['metre', 'Time', METRE], ['level', 'Notes', RLEVEL], ['key', 'Key', [['mix', 'Mixed'], ...Object.keys(KEYS).map(k => [k, keyName(k)])]], ['bpm', 'Speed', SPEED], ['van', 'Bars', [['off', 'Stay visible'], ['on', 'Vanish as you play']]]]
 };
 const FIRST = { bpm: '66', level: '1' };
@@ -43,13 +44,13 @@ function keepInView(el, d, bar) {
 let run = null;
 function stopRun() { if (!run) return; cancelAnimationFrame(run.raf); hush(); document.querySelectorAll('.beats .on').forEach(d => d.classList.remove('on')); const r = run; run = null; r.onstop && r.onstop(); }
 function beatsRow(id, metre) { $(id).innerHTML = Array.from({ length: METRES[metre].n }, (_, i) => `<i class="${i ? '' : 'one'}">${i + 1}</i>`).join(''); }
-// Counts in one bar, then runs the bars. pulse: all | one | fade | none
-function startRun({ metre, bars, bpm, pulse, beatsId, onbar, onend, onstop }) {
+// Counts in one bar, then runs the bars. pulse: all | one | fade | none. lead: false starts with no count-in
+function startRun({ metre, bars, bpm, pulse, beatsId, lead = true, onbar, onend, onstop }) {
   stopRun(); audio(); hush();
   const m = METRES[metre], beat = 60 / bpm, barT = beat * m.n, tick = beat / m.beat;
-  const t0 = AC.currentTime + .25, start = t0 + barT, dots = [...$(beatsId).children];
+  const t0 = AC.currentTime + .25, start = lead ? t0 + barT : t0, dots = beatsId ? [...$(beatsId).children] : [];
   const heard = (b, i) => b < 0 || pulse === 'all' || (pulse === 'one' && !i) || (pulse === 'fade' && b < bars / 2);
-  for (let b = -1; b < bars; b++) for (let i = 0; i < m.n; i++) if (heard(b, i)) click(start + (b * m.n + i) * beat, !i);
+  for (let b = lead ? -1 : 0; b < bars; b++) for (let i = 0; i < m.n; i++) if (heard(b, i)) click(start + (b * m.n + i) * beat, !i);
   const me = run = { start, beat, barT, tick, onstop, taps: [] };
   let shown = -2;
   (function frame() {
@@ -145,20 +146,22 @@ $('tapGo').onclick = () => {
   const reset = () => { $('tapGo').textContent = 'Count me in'; };
   startRun({ metre: T.metre, bars: T.bars.length, bpm: +opt('tap', 'bpm'), pulse: opt('tap', 'pulse'), beatsId: 'tapBeats', onbar: b => keepInView($('tapStave'), T.drawn, b), onstop: reset, onend: r => { reset(); tapResult(r); } });
 };
+const onPad = () => !$('tap').hidden ? $('pad') : !$('beat').hidden && !$('btPad').hidden ? $('btPad') : null;   // the pad on the page, if there is one
 function tapped(e) {
-  $('pad').classList.add('hit'); setTimeout(() => $('pad').classList.remove('hit'), 90);
-  audio(); piano(67, AC.currentTime, .12, .18);
+  const p = onPad();
+  p.classList.add('hit'); setTimeout(() => p.classList.remove('hit'), 90);
+  audio(); if (p === $('pad')) piano(67, AC.currentTime, .12, .18); else click(AC.currentTime, false);   // a tap that won't clash with the tune
   if (!run) return;
   const t = heardAt(e.timeStamp) - run.start;
   if (t > -run.beat * .5) run.taps.push(t);
 }
-$('pad').addEventListener('pointerdown', e => { e.preventDefault(); tapped(e); });
+['pad', 'btPad'].forEach(id => $(id).addEventListener('pointerdown', e => { e.preventDefault(); tapped(e); }));
 document.addEventListener('keydown', e => {
-  if (e.code !== 'Space' || $('tap').hidden || /SELECT/.test(e.target.tagName)) return;
-  if (!run && e.target.tagName === 'BUTTON' && e.target !== $('pad')) return;
+  if (e.code !== 'Space' || !onPad() || /SELECT/.test(e.target.tagName)) return;
+  if (!run && e.target.tagName === 'BUTTON' && e.target !== onPad()) return;
   e.preventDefault(); if (!e.repeat) tapped(e);
 });
-document.addEventListener('keyup', e => { if (e.code === 'Space' && run && !$('tap').hidden) e.preventDefault(); });
+document.addEventListener('keyup', e => { if (e.code === 'Space' && run && onPad()) e.preventDefault(); });
 $('tapHear').onclick = () => T.ph ? hearStaves(T.ph, +opt('tap', 'bpm')) : hearRhythm(T.notes, T.metre, +opt('tap', 'bpm'), T.up);
 $('tapNew').onclick = newTap;
 
@@ -548,7 +551,7 @@ $('plHear').onclick = () => hearStaves(P.ph, +opt('pl', 'bpm'));
 $('plNew').onclick = newPlay;
 
 // ---- today and navigation ----
-const BASEPLAN = [['tap', 'Tap the rhythm', 'Keep every bar the same length', 3], ['hunt', 'Find the barlines', 'See where each bar begins', 3], ['shapes', 'Spot the shape', 'Intervals, chords and arpeggios', 5], ['ear', 'Jumps by ear', 'Hear it, name it, sing it', 3], ['play', 'Play a phrase', 'Alone, then with the app', 2]];
+const BASEPLAN = [['tap', 'Tap the rhythm', 'Keep every bar the same length', 3], ['hunt', 'Find the barlines', 'See where each bar begins', 3], ['shapes', 'Spot the shape', 'Intervals, chords and arpeggios', 5], ['ear', 'Jumps by ear', 'Hear it, name it, sing it', 3], ['beat', 'Feel the beat', 'Tap along and hear how it’s grouped', 3], ['play', 'Play a phrase', 'Alone, then with the app', 2]];
 const PLAN = [];      // today's version, filled in by setPlan()
 setPlan();
 const nextUp = () => { const d = S.days[dayKey()] || {}; return PLAN.find(([k, , , n]) => (d[k] || 0) < n); };
@@ -572,6 +575,7 @@ function showToday() {
   $('news').hidden = !fresh.length; $('news').textContent = 'New today. ' + fresh.join('. ') + '.';
 }
 const VIEWS = { today: [showToday], tap: [() => T ? drawTap() : newTap(), newTap, 'tap'], hunt: [() => H ? drawHunt() : newHunt(), newHunt, 'hunt'], shapes: [() => Q ? drawShape() : newShape(), newShape, 'sh'], ear: [() => E ? drawEar() : newEar(), newEar, 'ear'], play: [() => P ? drawPlay() : newPlay(), newPlay, 'pl'] };
+VIEWS.beat = [drawBeat, newBeat, 'bt'];
 let view = '';
 VIEWS.cage = [showCage];
 $('noPiano').onclick = () => { S.nopiano = noPiano() ? '' : dayKey(); save(); T = null; showToday(); };
@@ -592,7 +596,7 @@ VIEWS.sync = [showSync];
 const openPlay = VIEWS.play[0];
 VIEWS.play[0] = () => { openPlay(); paintPlayPiano(); rejoinPiano(); };
 const CHANGED = {
-  tap: k => { stopRun(); if (k !== 'bpm' && k !== 'pulse') newTap(); }, hunt: newHunt, sh: newShape, ear: newEar,
+  tap: k => { stopRun(); if (k !== 'bpm' && k !== 'pulse') newTap(); }, hunt: newHunt, sh: newShape, ear: newEar, bt: newBeat,
   pl: k => { stopRun(); if (k !== 'bpm' && k !== 'van') newPlay(); }
 };
 const OPTSHOW = Object.fromEntries(Object.keys(OPTS).map(m => [m, () => showOpts(m, CHANGED[m])]));

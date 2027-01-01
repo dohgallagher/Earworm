@@ -6,6 +6,7 @@ Five-minute piano sight-reading practice, aimed at roughly Grade 3 to 4. Works i
 - **Find the barlines**: add the missing barlines using the time signature. A first miss shows what each bar adds up to, then there is a second try.
 - **Spot the shape**: intervals, chord inversions, scale or arpeggio, and chord names. The pattern is marked on the stave after answering, or before it as a clue, with a rule for working it out.
 - **Jumps by ear**: hear an interval, name it, then sing it back and check.
+- **Feel the beat**: hear a short tune with no count-in, tap along with its beat, then say whether it is in two, three or four time or 6/8. The music is shown afterwards. Takes turns with Jumps by ear in the daily plan (`beat.js`).
 - **Play a phrase**: read a new four-bar phrase at the piano while the bars vanish behind you: first alone with just the pulse, then with the app playing along. The order is a setting, and lives in `GOES` in `app.js`.
 
 Most stars are for finishing and keeping going, with a few for accuracy. Stars buy toys, floors, treats and outfits for a cartoon hamster, which can be watched in its cage.
