@@ -162,6 +162,82 @@ $('huntGo').onclick = () => {
 };
 $('huntHear').onclick = () => hearRhythm(H.bars, H.metre, 66);
 
+// ---- connect piano ----
+// Web MIDI: needs https, Chrome or Edge, and the player's permission. Notes stay on the device.
+const PN = { access: null, asking: false, error: '', held: new Map(), log: [], heard: false };
+const KEYNAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const pitchName = m => KEYNAMES[m % 12] + (Math.floor(m / 12) - 1);   // middle C is C4
+const pianos = () => PN.access ? [...PN.access.inputs.values()].filter(i => i.state === 'connected' && !/midi through/i.test(i.name || '')) : [];
+function pianoMessage(e) {
+  const [status, note, speed] = e.data, kind = status & 0xf0;
+  if (kind !== 0x90 && kind !== 0x80) return;
+  const id = e.target.id + ':' + (status & 15) + ':' + note;   // a layered sound can send one key on two channels
+  if (kind === 0x90 && speed) {
+    if (![...PN.held.values()].includes(note)) { PN.log.push(note); PN.log = PN.log.slice(-12); }
+    PN.held.set(id, note); PN.heard = true;
+  } else PN.held.delete(id);
+  if (!$('piano').hidden) paintPiano();
+}
+function listenToPianos() {
+  const on = pianos();
+  on.forEach(i => { i.onmidimessage = pianoMessage; });
+  [...PN.held.keys()].forEach(k => { if (!on.some(i => k.startsWith(i.id + ':'))) PN.held.delete(k); });   // unplugged mid-note
+  if (!on.length) PN.heard = false;
+  if (!$('piano').hidden) paintPiano();
+}
+async function connectPiano() {
+  if (PN.asking) return;
+  PN.error = '';
+  if (!navigator.requestMIDIAccess) PN.error = isSecureContext ? 'browser' : 'secure';
+  else if (!PN.access) {
+    PN.asking = true; paintPiano();
+    try { PN.access = await navigator.requestMIDIAccess(); PN.access.onstatechange = listenToPianos; }
+    catch (e) { PN.error = e.name === 'NotAllowedError' || e.name === 'SecurityError' ? (window.top !== window ? 'framed' : 'blocked') : 'failed'; }
+    PN.asking = false;
+  }
+  listenToPianos();
+}
+const PNSAY = {
+  browser: ['This browser can’t read a piano.', 'Open Earworm in Chrome on a Chromebook, Android phone or computer. Chrome on an iPhone or iPad won’t work.'],
+  secure: ['This page isn’t on a secure address.', 'Open it from an address that starts with https.'],
+  framed: ['The piano is blocked inside this preview.', 'Open Earworm at its own web address instead.'],
+  blocked: ['The browser hasn’t been allowed to use the piano.', 'Press Connect again and choose Allow. If it doesn’t ask, press the icon to the left of the web address, allow MIDI devices, then reload the page.'],
+  failed: ['The device couldn’t start its piano connection.', 'Unplug the cable, plug it back in, then reload the page.']
+};
+function paintPiano() {
+  const on = pianos(), say = PN.error ? PNSAY[PN.error]
+    : PN.asking ? ['Waiting for permission.', 'Choose Allow when the browser asks about MIDI devices.']
+    : !PN.access ? null
+    : !on.length ? ['No piano found yet.', 'Check that the piano is on and the cable is pushed in at both ends. It will show here by itself. If it doesn’t, look for a “USB Driver” setting on the piano and choose “Generic”, then switch the piano off and on.']
+    : PN.heard ? ['The piano is connected.', ''] : ['Piano found. Play any note.', 'If nothing shows, unplug the cable, plug it back in and try again.'];
+  const names = on.map(i => i.name).filter(Boolean).join(', ');
+  $('pnOut').innerHTML = say ? '<p class="msg"></p><p class="soft"></p>' : '';
+  if (say) { $('pnOut').firstChild.textContent = say[0]; $('pnOut').lastChild.textContent = (names ? names + '. ' : '') + say[1]; }
+  $('pnGo').parentNode.hidden = PN.asking || !!PN.access;
+  $('pnCard').hidden = !on.length;
+  const held = [...new Set(PN.held.values())].sort((a, b) => a - b);
+  $('pnNow').textContent = held.map(pitchName).join('  ') || '–';
+  $('pnLog').textContent = PN.log.length ? 'Last notes: ' + PN.log.map(pitchName).join(' ') : 'C4 is middle C.';
+  if (!$('pnKeys').children.length) drawKeys();
+  [...$('pnKeys').children].forEach(k => k.classList.toggle('on', held.includes(+k.dataset.m)));
+}
+function drawKeys() {
+  let white = 0, h = ''; const w = 100 / 52;
+  for (let m = 21; m <= 108; m++) {
+    const black = [1, 3, 6, 8, 10].includes(m % 12);
+    h += `<i data-m="${m}" class="${black ? 'bl' : m === 60 ? 'mid' : ''}" style="left:${(black ? white - .32 : white) * w}%;width:${(black ? .64 : 1) * w}%"></i>`;
+    if (!black) white++;
+  }
+  $('pnKeys').innerHTML = h;
+}
+$('pnGo').onclick = connectPiano;
+async function showPiano() {
+  paintPiano();
+  if (PN.access || !navigator.permissions) return;
+  // Already allowed on an earlier visit: connect without another press
+  try { if ((await navigator.permissions.query({ name: 'midi' })).state === 'granted') connectPiano(); } catch (e) {}
+}
+
 // ---- shapes ----
 let Q = null, lookTimer = 0;
 const INV = ['Root position', 'First inversion', 'Second inversion'], INVP = [[0, 2, 4], [0, 2, 5], [0, 3, 5]];
@@ -276,6 +352,7 @@ function go(v) {
   scrollTo(0, 0);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+VIEWS.piano = [showPiano];
 showOpts('tap', k => { stopRun(); if (k === 'metre' || k === 'level') newTap(); });
 showOpts('hunt', newHunt);
 showOpts('sh', () => { newShape(); if (Q.kind === 'ear') hearShape(); });
