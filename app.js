@@ -267,7 +267,10 @@ function pianoMessage(e) {
   if (kind === 0x90 && speed) {
     if (![...PN.held.values()].includes(note)) { PN.log.push(note); PN.log = PN.log.slice(-12); if (PN.take) PN.take(note, e.timeStamp); }
     PN.held.set(id, note); PN.heard = true; PN.skew = Math.round(performance.now() - e.timeStamp);
-  } else PN.held.delete(id);
+  } else {
+    PN.held.delete(id);
+    if (PN.lift && ![...PN.held.values()].includes(note)) PN.lift(note, e.timeStamp);
+  }
   if (!$('piano').hidden) paintPiano();
 }
 function listenToPianos() {
@@ -486,7 +489,6 @@ function newPlay() {
 function drawPlay() {
   P.drawn = drawMusic($('plStave'), { ...P.ph, labels: P.shapes ? P.ph.labels : null }); P.groups = P.drawn.groups;
   beatsRow('plBeats', P.ph.metre); $('plShapes').textContent = P.shapes ? 'Hide the shapes' : 'Show the shapes';
-  if (P.showWrong) markNotes();
   paintGoes();
 }
 const goKind = () => P.goes[P.go] || 'alone';
@@ -503,7 +505,6 @@ $('plGo').onclick = () => {
   const van = opt('pl', 'van') === 'on', kind = goKind(), bpm = +opt('pl', 'bpm');
   const reset = () => { $('plShapes').disabled = false; P.groups.forEach(g => g.classList.remove('vanish')); paintGoes(); };
   $('plOut').textContent = ''; $('plShapes').disabled = true;
-  if (P.showWrong) { P.showWrong = null; drawPlay(); }
   const phrase = P, notes = [];
   const r = startRun({ metre: P.ph.metre, bars: P.ph.staves[0].bars.length, bpm, pulse: 'all', beatsId: 'plBeats', onstop: () => { PN.take = null; reset(); },
     onbar: b => { keepInView($('plStave'), P.drawn, b); if (van) P.groups.slice(0, b || !P.ph.upbeat ? b + 1 : 0).forEach(g => g.classList.add('vanish')); },
@@ -522,6 +523,8 @@ $('plGo').onclick = () => {
       });
     } });
   if (pianos().length) PN.take = (m, ms) => { const t = runTime(ms, r); if (t > -r.beat * .5) notes.push({ m, t, came: performance.now() }); };
+  // Left in place after the run, because the last note is often still down when it ends
+  PN.lift = (m, ms) => { const n = notes.findLast(x => x.m === m); if (n && !n.end) n.end = Math.max(n.t + .03, runTime(ms, r)); };
   if (kind === 'with') playStaves(P.ph, r.start, r.tick);
   paintGoes();
 };
@@ -555,8 +558,13 @@ function showTake(f) {
   const say = f.pauses.slice(0, 2).map(place).join(' and ');
   const pause = !f.finished ? 'If you get lost, wait for a beat one and jump back in there. ' : say ? `There was a pause ${say}${f.pauses.length > 2 ? ', and a few more' : ''}. ${f.pauses[0].first && f.pauses[0].bar ? 'Look ahead to the next bar while you hold the last note.' : 'Let that note go and join in on the next beat.'} ` : tail.off < -.35 ? 'Listen for the click on each beat one. ' : '';
   const WORD = { even: 'with the pulse', pause: 'pause', late: 'behind', early: 'ahead', missing: 'not heard' };
-  $('plOut').innerHTML = `<p class="msg">${msg}</p><ol class="took">${f.bars.map((b, i) => `<li class="${b.beat === 'even' ? '' : b.beat === 'missing' ? 'none' : 'off'}"><b>${i + barOne() ? 'Bar ' + (i + barOne()) : 'Upbeat'}</b>${WORD[b.beat]}</li>`).join('')}</ol><p class="soft">${pause}${nextGo()}</p><div class="row"><button id="plNotes">Check the notes</button></div>`;
-  $('plNotes').onclick = () => { P.showWrong = f; drawPlay(); $('plNotes').parentNode.outerHTML = notesTold(f); };
+  $('plOut').innerHTML = `<p class="msg">${msg}</p><ol class="took">${f.bars.map((b, i) => `<li class="${b.beat === 'even' ? '' : b.beat === 'missing' ? 'none' : 'off'}"><b>${i + barOne() ? 'Bar ' + (i + barOne()) : 'Upbeat'}</b>${WORD[b.beat]}</li>`).join('')}</ol><p class="soft">${pause}${nextGo()}</p><div class="row"><button id="plNotes">See what you played</button></div>`;
+  const ph = P.ph;
+  $('plNotes').onclick = () => {
+    $('plNotes').parentNode.outerHTML = `<div id="plRoll"></div>${notesTold(f)}`;
+    PianoRoll.show($('plRoll'), ph, f, differed(f), i => i + barOne() ? 'Bar ' + (i + barOne()) : 'Upbeat');
+    $('plRoll').scrollIntoView({ block: 'nearest' });
+  };
 }
 // Bars that were never reached are not wrong notes
 const differed = f => f.wrong.filter(w => f.bars[w.bar].beat !== 'missing');
@@ -566,13 +574,7 @@ function notesTold(f) {
   const whole = f.octave ? `<p class="soft">You played it an octave ${f.octave > 0 ? 'higher' : 'lower'} than written.</p>` : '';
   const wrong = differed(f);
   if (!wrong.length) return whole + `<p class="soft">${f.finished && f.bars.every(b => b.beat !== 'missing') ? 'Every written note was there.' : 'The notes you played were right.'}</p>`;
-  return `${whole}<p class="soft">The notes that differed are red on the music.</p><ul class="soft">${wrong.slice(0, MAX).map(one).join('')}${wrong.length > MAX ? `<li>And ${wrong.length - MAX} more.</li>` : ''}</ul>`;
-}
-function markNotes() {
-  differed(P.showWrong).forEach(w => {
-    const all = P.groups[w.bar].querySelectorAll('.vf-stavenote'), skip = P.ph.staves.slice(0, w.stave).reduce((s, x) => s + x.bars[w.bar].length, 0);
-    if (all[skip + w.i]) all[skip + w.i].classList.add('stray');
-  });
+  return `${whole}<p class="soft">The written notes that differed are red.</p><ul class="soft">${wrong.slice(0, MAX).map(one).join('')}${wrong.length > MAX ? `<li>And ${wrong.length - MAX} more.</li>` : ''}</ul>`;
 }
 function paintPlayPiano() {
   const on = pianos().length;

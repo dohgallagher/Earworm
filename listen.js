@@ -16,7 +16,7 @@ function playedMoments(notes, chords, beat) {
   const out = [];
   notes.forEach(n => {
     const last = out[out.length - 1];
-    if (chords && last && (n.t - last.at) * beat < .2) last.keys.push(n.m); else out.push({ at: n.t, keys: [n.m] });
+    if (chords && last && (n.t - last.at) * beat < .2) { last.keys.push(n.m); last.from.push(n); } else out.push({ at: n.t, keys: [n.m], from: [n] });
   });
   return out;
 }
@@ -36,10 +36,10 @@ function lineUp(want, got) {
 }
 const middle = a => { const s = a.slice().sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
 
-// played: [{ m: key number, t: seconds after bar 1 began }]. beat: seconds.
+// played: [{ m: key number, t: seconds after bar 1 began, end: when the key came up, if it has }]. beat: seconds.
 // Returns null if the playing can't be matched to the page with any confidence.
 function followPhrase(ph, played, beat) {
-  const notes = played.map(n => ({ m: n.m, t: n.t / beat })).sort((a, b) => a.t - b.t), staves = ph.staves.map((_, k) => writtenMoments(ph, k));
+  const notes = played.map(n => ({ m: n.m, t: n.t / beat, src: n })).sort((a, b) => a.t - b.t), staves = ph.staves.map((_, k) => writtenMoments(ph, k));
   if (!notes.length) return null;
   // Sharing notes between the hands goes by pitch and time. drift says how far behind the page each moment was, so that
   // after a pause the hands are still told apart.
@@ -102,5 +102,9 @@ function followPhrase(ph, played, beat) {
   const lost = bars.filter(b => b.lost).length, finished = bars[nBars - 1].beat !== 'missing', share = 1 - wrong.length / all.length;
   // 2 = secure, 1 = nearly, 0 = found it hard. The beat matters most.
   const mark = !finished || lost >= nBars / 2 ? 0 : pauses.length <= 1 && lost <= 1 && share >= .85 ? 2 : 1;
-  return { mark, steady: !pauses.length && bars.every(b => b.beat === 'even'), finished, bars, pauses, wrong, octave: best.shift / 12 };
+  // Every key pressed, for the piano roll: when, and whether it was one of the written notes
+  const as = new Map();
+  all.forEach(w => { if (w.got) w.got.from.forEach(n => as.set(n, w.keys.includes(n.m) ? 'right' : 'wrong')); });
+  const heard = notes.map(n => ({ m: n.m, at: n.t - base, as: as.get(n) || 'extra', get held() { return ((n.src.end || n.src.t + beat) - n.src.t) / beat; } }));
+  return { heard, mark, steady: !pauses.length && bars.every(b => b.beat === 'even'), finished, bars, pauses, wrong, octave: best.shift / 12 };
 }
