@@ -44,21 +44,41 @@ function keepInView(el, d, bar) {
 let run = null;
 function stopRun() { if (!run) return; cancelAnimationFrame(run.raf); hush(); document.querySelectorAll('.beats .on').forEach(d => d.classList.remove('on')); const r = run; run = null; r.onstop && r.onstop(); }
 function beatsRow(id, metre) { $(id).innerHTML = Array.from({ length: METRES[metre].n }, (_, i) => `<i class="${i ? '' : 'one'}">${i + 1}</i>`).join(''); }
+const clockGap = () => performance.now() / 1000 - AC.currentTime;
+// Seconds since bar 1 began, as the player heard it, for something that happened at ms
+const runTime = (ms, r = run) => heardAt(ms) - r.start;
+// Keep the screen on during a run: nothing touches it while someone is at the piano
+let awake = null, sleepTimer = 0;
+async function stayAwake() {
+  clearTimeout(sleepTimer); sleepTimer = setTimeout(() => { if (awake) awake.release(); awake = null; }, 120000);
+  if (awake && !awake.released) return;
+  try { awake = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+// For the "fixing problems" note on the Connect piano page
+let lastRun = '';
+const noteRun = (r, how) => { lastRun = `Last run ended ${how}. Sound: ${AC.state}, reported delay ${(AC.outputLatency || 0).toFixed(2)} s, behind by ${(clockGap() - r.base).toFixed(2)} s.`; };
 // Counts in one bar, then runs the bars. pulse: all | one | fade | none. lead: false starts with no count-in
 function startRun({ metre, bars, bpm, pulse, beatsId, lead = true, onbar, onend, onstop }) {
-  stopRun(); audio(); hush();
+  stopRun(); audio(); hush(); stalled = null;
   const m = METRES[metre], beat = 60 / bpm, barT = beat * m.n, tick = beat / m.beat;
   const t0 = AC.currentTime + .25, start = lead ? t0 + barT : t0, dots = beatsId ? [...$(beatsId).children] : [];
   const heard = (b, i) => b < 0 || pulse === 'all' || (pulse === 'one' && !i) || (pulse === 'fade' && b < bars / 2);
   for (let b = lead ? -1 : 0; b < bars; b++) for (let i = 0; i < m.n; i++) if (heard(b, i)) click(start + (b * m.n + i) * beat, !i);
-  const me = run = { start, beat, barT, tick, onstop, taps: [] };
-  let shown = -2;
+  const me = run = { start, beat, barT, tick, onstop, taps: [], base: clockGap(), byClock: false };
+  let shown = -2, was = AC.currentTime;
+  stayAwake();
   (function frame() {
     if (run !== me) return;
-    const pos = (AC.currentTime - (AC.outputLatency || 0) - start) / beat, n = Math.floor(pos + 1e-3), b = Math.floor(n / m.n), i = ((n % m.n) + m.n) % m.n;
+    // The sound's own clock leads. If it stalls, which phones can do, the run carries on by the device's clock so that it always ends.
+    if (!me.byClock) {
+      if (clockGap() - me.base > 1) { me.byClock = true; stalled = me.base; hush(); AC.resume(); }
+      else if (AC.currentTime > was && AC.currentTime < t0 + barT) me.base = clockGap();   // sound can be slow to start
+      was = AC.currentTime;
+    }
+    const pos = runTime(performance.now(), me) / beat, n = Math.floor(pos + 1e-3), b = Math.floor(n / m.n), i = ((n % m.n) + m.n) % m.n;
     dots.forEach((d, k) => d.classList.toggle('on', pos >= -m.n && k === i && pos - n < .6 && b < bars && heard(b, i)));
     if (b !== shown && b >= -1 && b < bars) { shown = b; onbar && onbar(b); }
-    if (pos >= bars * m.n + .4) { dots.forEach(d => d.classList.remove('on')); run = null; onend(me); return; }
+    if (pos >= bars * m.n + .4) { dots.forEach(d => d.classList.remove('on')); run = null; noteRun(me, me.byClock ? 'by the clock, because the sound stalled' : 'normally'); onend(me); return; }
     me.raf = requestAnimationFrame(frame);
   })();
   return me;
@@ -246,7 +266,7 @@ function pianoMessage(e) {
   const id = e.target.id + ':' + (status & 15) + ':' + note;   // a layered sound can send one key on two channels
   if (kind === 0x90 && speed) {
     if (![...PN.held.values()].includes(note)) { PN.log.push(note); PN.log = PN.log.slice(-12); if (PN.take) PN.take(note, e.timeStamp); }
-    PN.held.set(id, note); PN.heard = true;
+    PN.held.set(id, note); PN.heard = true; PN.skew = Math.round(performance.now() - e.timeStamp);
   } else PN.held.delete(id);
   if (!$('piano').hidden) paintPiano();
 }
@@ -288,6 +308,7 @@ function paintPiano() {
   if (say) { $('pnOut').firstChild.textContent = say[0]; $('pnOut').lastChild.textContent = (names ? names + '. ' : '') + say[1]; }
   $('pnGo').parentNode.hidden = PN.asking || !!PN.access;
   $('pnCard').hidden = !on.length;
+  $('pnFix').textContent = [lastRun || 'No run since the app was opened.', PN.skew == null ? '' : `Piano keys stamped ${PN.skew} ms before they arrived.`].join(' ');
   const held = [...new Set(PN.held.values())].sort((a, b) => a - b);
   $('pnNow').textContent = held.map(pitchName).join('  ') || '–';
   $('pnLog').textContent = PN.log.length ? 'Last notes: ' + PN.log.map(pitchName).join(' ') : 'C4 is middle C.';
@@ -496,20 +517,23 @@ $('plGo').onclick = () => {
         if (P !== phrase) return;
         paintGoes();
         if (found) showTake(found); else askTake(kind, notes.length);
+        if (r.byClock) $('plOut').insertAdjacentHTML('beforeend', '<p class="soft">The sound stopped part way, so this was timed without it.</p>');
         $('plOut').scrollIntoView({ block: 'nearest' });
       });
     } });
-  if (pianos().length) PN.take = (m, ms) => { const t = heardAt(ms) - r.start; if (t > -r.beat * .5) notes.push({ m, t }); };
+  if (pianos().length) PN.take = (m, ms) => { const t = runTime(ms, r); if (t > -r.beat * .5) notes.push({ m, t, came: performance.now() }); };
   if (kind === 'with') playStaves(P.ph, r.start, r.tick);
   paintGoes();
 };
 // Someone running behind the pulse is still playing when it ends, so listen until they finish or go quiet
 function hearOut(phrase, notes, r, then) {
-  const now = () => heardAt(performance.now()) - r.start, end = now();
+  const end = performance.now(), since = ms => (performance.now() - ms) / 1000;
   (function look() {
-    const found = notes.length ? followPhrase(phrase.ph, notes, r.beat) : null, quiet = notes.length ? now() - notes[notes.length - 1].t : Infinity;
-    if (P !== phrase || $('play').hidden || quiet > r.beat * (found && found.finished ? 1 : 2.5) || now() - end > r.barT * 3) then(found);
-    else setTimeout(look, 150);
+    let found = null;
+    try { if (notes.length) found = followPhrase(phrase.ph, notes, r.beat); } catch (e) { console.error(e); }
+    const quiet = notes.length ? since(notes[notes.length - 1].came) : Infinity;
+    if (P !== phrase || $('play').hidden || quiet > r.beat * (found && found.finished ? 1 : 2.5) || since(end) > r.barT * 2) then(found);
+    else { if (since(end) > .5 && P === phrase) $('plOut').innerHTML = '<p class="soft">Still listening. Carry on to the end.</p>'; setTimeout(look, 150); }
   })();
 }
 // No piano, or playing that could not be followed: the player judges instead
@@ -620,7 +644,12 @@ paintStars();
 go(location.hash.slice(1));
 let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; if (!run) VIEWS[view][0](); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopRun(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden || !run) return;
+  noteRun(run, 'because the page was hidden'); stopRun();
+  const out = $({ tap: 'tapOut', play: 'plOut' }[view]);
+  if (out) out.innerHTML = '<p class="msg">That stopped because the screen went off or you left the page.</p><p class="soft">Start again when you’re ready.</p>';
+});
 if ('serviceWorker' in navigator && /github\.io$/.test(location.hostname)) {
   // A new version that arrives before anything has been touched is shown at once. Otherwise it waits for the next opening.
   let touched = false; ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { touched = true; }, { once: true, capture: true }));
