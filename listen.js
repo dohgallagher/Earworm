@@ -41,16 +41,32 @@ const middle = a => { const s = a.slice().sort((x, y) => x - y), h = s.length >>
 function followPhrase(ph, played, beat) {
   const notes = played.map(n => ({ m: n.m, t: n.t / beat })).sort((a, b) => a.t - b.t), staves = ph.staves.map((_, k) => writtenMoments(ph, k));
   if (!notes.length) return null;
-  const attempt = shift => {
-    const near = (w, n) => Math.min(...w.flatMap(x => x.keys.map(y => Math.abs(y + shift - n.m) + Math.min(Math.abs(x.at - n.t), 3) * .8)));
+  // Sharing notes between the hands goes by pitch and time. drift says how far behind the page each moment was, so that
+  // after a pause the hands are still told apart.
+  const deal = (shift, drift) => {
     const split = staves.map(() => []);
-    notes.forEach(n => { const d = staves.map(w => near(w, n)); split[d.indexOf(Math.min(...d))].push(n); });
+    notes.forEach(n => {
+      const due = n.t - drift(n.t); let best = Infinity, hand = 0;
+      staves.forEach((w, k) => w.forEach(x => x.keys.forEach(y => { const d = Math.abs(y + shift - n.m) + Math.min(Math.abs(x.at - due), 3) * .8; if (d < best) { best = d; hand = k; } })));
+      split[hand].push(n);
+    });
     let cost = 0;
     const all = staves.flatMap((w, k) => {
       const moved = w.map(x => ({ ...x, keys: x.keys.map(y => y + shift) })), r = lineUp(moved, playedMoments(split[k], w.some(x => x.keys.length > 1), beat));
       cost += r.cost; return moved.map((x, i) => ({ ...x, got: r.pairs[i] }));
     });
     return { shift, cost, all };
+  };
+  const attempt = shift => {
+    let best = deal(shift, () => 0);
+    for (let pass = 0; staves.length > 1 && pass < 3; pass++) {
+      const sure = best.all.filter(w => w.got && w.keys.every(x => w.got.keys.includes(x))).map(w => ({ t: w.got.at, by: w.got.at - w.at }));
+      if (!sure.length) break;
+      const next = deal(shift, t => middle(sure.slice().sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t)).slice(0, 3).map(x => x.by)));
+      if (next.cost >= best.cost - 1e-9) break;
+      best = next;
+    }
+    return best;
   };
   // A whole phrase an octave out is one slip, not a page of wrong notes
   const best = [0, 12, -12].map(attempt).reduce((a, b) => b.cost < a.cost - 1 ? b : a);
